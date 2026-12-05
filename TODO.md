@@ -16,6 +16,9 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
 - [x] Focus mat (was "Peek"): the 8 sheets you're working with. Visiting a tab puts it on; add with a sheet's mat button or by dragging onto the mat; drag off to remove; "Sleep all" (Alt+Shift+S). On Zen/Firefox the tab bar shows only the mat.
 - [x] Search sheets by title or site (/ to open, Enter goes to the first match)
 - [x] Grid: big stacks spread as wide as the screen by default; small ones use 2 rows
+- [x] Grid keeps its scroll position when you close a sheet
+- [x] Focus mat stays full (setting); sleeping keeps sheets on the mat; right-click a tab → Sleep tab / Take off focus mat; Alt+Shift+Z sleeps the current tab
+- [x] Pinned / Zen Essential tabs get their own box (or are hidden, in settings)
 
 ## Now: testing
 - [ ] **Zen:** load it, browse normally for a day, fix what feels off
@@ -26,6 +29,7 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
 ## Next
 - [ ] Stacks survive a browser restart (tab ids change on restart; match by URL)
 - [ ] Focus mat: confirm it plays well with Zen workspaces and pinned/essential tabs
+- [ ] **Blank empty tab in Zen's tab list** (maybe from tab hiding). Needs a screenshot and a test with "Tab bar shows only the mat" off.
 - [ ] Icons, then signing/publishing for each store
 - [ ] **Local stats (opt-in, nothing leaves the machine).** A "Stats" section in Settings with export (JSON) and delete.
   - Performance: picture save time and size, total storage, desk load time with N tabs
