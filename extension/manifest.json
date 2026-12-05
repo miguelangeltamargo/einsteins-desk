@@ -15,6 +15,10 @@
     "open-desk": {
       "suggested_key": { "default": "Alt+Shift+D" },
       "description": "Open the desk"
+    },
+    "sleep-mat": {
+      "suggested_key": { "default": "Alt+Shift+S" },
+      "description": "Clear the focus mat: put its tabs to sleep (except the one you're on)"
     }
   },
   "content_security_policy": {

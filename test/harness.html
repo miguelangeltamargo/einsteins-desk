@@ -23,7 +23,7 @@
     ['Working memory and ADHD', 'https://mindjournal.org/wm', 120, '#5b4bd6', { nobite: true }],
   ];
   const tabs = T.map(([title, url, ago, c, o = {}], i) => ({ id: 100 + i, windowId: 1, title, url, lastAccessed: now - ago * M, active: i === 0, discarded: !!o.discarded, audible: !!o.audible, mutedInfo: { muted: false }, _c: c, _nobite: !!o.nobite }));
-  const store = {};
+  const store = { mat: [100, 104, 101] }, listeners = [];
   window.__tabs = tabs;
   window.chrome = {
     tabs: {
@@ -35,8 +35,15 @@
       onCreated: ev(), onRemoved: ev(), onActivated: ev(), onMoved: ev(), onAttached: ev(), onDetached: ev(), onUpdated: ev(),
     },
     windows: { update: async () => {} },
-    storage: { local: { get: async (k) => ({ [k]: store[k] }), set: async (o) => Object.assign(store, o) } },
-    runtime: { getURL: (p) => 'chrome-extension://fake/' + p, sendMessage: async () => {}, onMessage: ev() },
+    storage: { local: { get: async (k) => ({ [k]: store[k] }), set: async (o) => { const ch = {}; for (const k in o) ch[k] = { newValue: o[k] }; Object.assign(store, o); listeners.forEach((f) => f(ch)); } }, onChanged: { addListener: (f) => listeners.push(f) } },
+    runtime: { getURL: (p) => 'chrome-extension://fake/' + p, onMessage: ev(), sendMessage: async (m) => {
+      window.__log.push(['msg', m.type]);
+      let mat = store.mat || [];
+      if (m.type === 'mat-add') for (const id of [].concat(m.ids).reverse()) mat = [id, ...mat.filter((x) => x !== id)];
+      if (m.type === 'mat-remove') mat = mat.filter((x) => x !== m.id);
+      if (m.type === 'mat-sleep') mat = [];
+      if (m.type.startsWith('mat')) await window.chrome.storage.local.set({ mat: mat.slice(0, 8) });
+    } },
   };
   window.__log = [];
 }
@@ -47,6 +54,7 @@
   <div class="brand"><h1>Einstein's Desk</h1><p id="count">Loading your sheets…</p></div>
   <div class="tools" id="tools"></div>
   <div class="right">
+    <div class="search" id="search"><input id="q" type="search" placeholder="Search by title or site" aria-label="Search sheets" autocomplete="off"><button class="gear" id="searchbtn" aria-label="Search sheets" title="Search (/)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
     <div class="modes" role="group" aria-label="View">
       <button id="m-desk" data-m="desk">Desk</button><button id="m-grid" data-m="grid">Grid</button>
     </div>
@@ -55,6 +63,7 @@
 </header>
 <div class="surface" id="view"></div>
 <p class="note">Green dot = loaded tab. No dot = asleep (keeps only its saved top). Yellow speaker = playing sound. Moon = put to sleep. Alt+Shift+D opens the desk.</p>
+<aside id="mat" aria-label="Focus mat"></aside>
 <aside id="settings" hidden aria-label="Settings"></aside>
 <div id="pv" hidden></div>
 <div id="fan" hidden></div>

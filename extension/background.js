@@ -107,55 +107,70 @@ async function backfill() {
   }
 }
 
-// ---- Peek: tab bar keeps only the N most recent tabs (Firefox / Zen) ---------
-// We only ever hide tabs that were visible, and only ever show tabs *we* hid,
-// so tabs hidden by Zen workspaces are never touched.
+// ---- Focus mat -----------------------------------------------------------------
+// The mat is an ordered list of tab ids (most recent first), at most `peekCount` long.
+// Visiting or opening a tab puts it on the mat; the oldest falls off onto the desk.
+// You can also add/remove sheets from the desk page, or "sleep all" to clear it.
+// On Firefox/Zen the tab bar shows only the mat (tabs.hide). We only ever hide tabs
+// that were visible and only show tabs *we* hid, so Zen workspaces are never touched.
 const canHide = typeof api.tabs.hide === 'function';
-let peekT;
-function peekSoon() { if (canHide) { clearTimeout(peekT); peekT = setTimeout(applyPeek, 250); } }
-async function applyPeek() {
-  const cfg = await getSettings(api);
-  const { peekHidden = [] } = await api.storage.local.get('peekHidden');
-  const ours = new Set(peekHidden);
-  const tabs = await api.tabs.query({});
-  const alive = new Set(tabs.map((t) => t.id));
-  for (const id of ours) if (!alive.has(id)) ours.delete(id);
-  const deskUrl = api.runtime.getURL('desk.html');
+const deskUrl = () => api.runtime.getURL('desk.html');
+const matEligible = (t) => t && !t.pinned && t.url !== deskUrl();
+let matQ = Promise.resolve();
 
-  let show = [], hide = [];
-  if (!cfg.peek) {
-    show = [...ours];
-  } else {
-    const byWin = {};
-    for (const t of tabs) {
-      if (t.pinned || t.url === deskUrl) continue;
-      if (t.hidden && !ours.has(t.id)) continue; // hidden by someone else (e.g. another Zen workspace)
-      (byWin[t.windowId] ??= []).push(t);
+function matUpdate(change) {
+  matQ = matQ.then(async () => {
+    const cfg = await getSettings(api);
+    const tabs = await api.tabs.query({});
+    const alive = new Map(tabs.map((t) => [t.id, t]));
+    let { mat } = await api.storage.local.get('mat');
+    if (!Array.isArray(mat)) { // first run: seed with the most recent visible tabs
+      mat = tabs.filter((t) => matEligible(t) && !t.hidden).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0)).map((t) => t.id);
     }
-    for (const list of Object.values(byWin)) {
-      list.sort((a, b) => (b.active - a.active) || ((b.lastAccessed || 0) - (a.lastAccessed || 0)));
-      list.forEach((t, i) => {
-        const keep = i < cfg.peekCount || t.audible;
-        if (keep && ours.has(t.id)) show.push(t.id);
-        if (!keep && !t.hidden) hide.push(t.id);
-      });
-    }
+    mat = mat.filter((id) => matEligible(alive.get(id)));
+    mat = [...new Set(change ? change(mat, alive) : mat)].filter((id) => matEligible(alive.get(id))).slice(0, cfg.peekCount);
+    await api.storage.local.set({ mat });
+    await applyHide(mat, tabs, cfg);
+  }).catch((e) => console.warn('focus mat', e));
+  return matQ;
+}
+const toFront = (id) => (m) => [id, ...m.filter((x) => x !== id)];
+
+async function applyHide(mat, tabs, cfg) {
+  if (!canHide) return;
+  const { peekHidden = [] } = await api.storage.local.get('peekHidden');
+  const ours = new Set(peekHidden.filter((id) => tabs.some((t) => t.id === id)));
+  const keepSet = new Set(mat);
+  const show = [], hide = [];
+  for (const t of tabs) {
+    if (!matEligible(t)) { if (ours.has(t.id)) show.push(t.id); continue; }
+    if (t.hidden && !ours.has(t.id)) continue; // hidden by someone else (e.g. another Zen workspace)
+    const keep = !cfg.peek || keepSet.has(t.id) || t.active || t.audible;
+    if (keep && ours.has(t.id)) show.push(t.id);
+    if (!keep && !t.hidden) hide.push(t.id);
   }
   if (show.length) { await api.tabs.show(show).catch(() => {}); show.forEach((id) => ours.delete(id)); }
-  if (hide.length) {
-    const done = await api.tabs.hide(hide).catch(() => []);
-    (done || []).forEach((id) => ours.add(id));
-  }
+  if (hide.length) { const done = await api.tabs.hide(hide).catch(() => []); (done || []).forEach((id) => ours.add(id)); }
   await api.storage.local.set({ peekHidden: [...ours] });
 }
 
+// Clear the mat: everything except the tab you're on goes to sleep on the desk.
+async function sleepMat() {
+  const { mat = [] } = await api.storage.local.get('mat');
+  const tabs = await api.tabs.query({});
+  const active = new Set(tabs.filter((t) => t.active).map((t) => t.id));
+  const sleepers = mat.filter((id) => !active.has(id));
+  await matUpdate((m) => m.filter((id) => active.has(id)));
+  if (api.tabs.discard) for (const id of sleepers) await api.tabs.discard(id).catch(() => {});
+}
+
 // ---- events ------------------------------------------------------------------
-api.tabs.onActivated.addListener(({ tabId }) => { schedule(tabId); peekSoon(); });
-api.tabs.onCreated.addListener(peekSoon);
-api.tabs.onRemoved.addListener(peekSoon);
-api.storage.onChanged.addListener((ch) => { if (ch.settings) peekSoon(); });
-api.runtime.onStartup?.addListener(peekSoon);
-api.runtime.onInstalled?.addListener(peekSoon);
+api.tabs.onActivated.addListener(({ tabId }) => { schedule(tabId); matUpdate(toFront(tabId)); });
+api.tabs.onCreated.addListener((t) => matUpdate(toFront(t.id)));
+api.tabs.onRemoved.addListener(() => matUpdate());
+api.storage.onChanged.addListener((ch) => { if (ch.settings) matUpdate(); });
+api.runtime.onStartup?.addListener(() => matUpdate());
+api.runtime.onInstalled?.addListener(() => matUpdate());
 api.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (change.status === 'complete' && (tab.active || canCaptureAnyTab)) schedule(tabId, 900);
 });
@@ -172,5 +187,13 @@ async function openDesk() {
   }
 }
 api.action.onClicked.addListener(openDesk);
-api.commands?.onCommand.addListener((cmd) => { if (cmd === 'open-desk') openDesk(); });
-api.runtime.onMessage.addListener((msg) => { if (msg?.type === 'backfill') backfill(); });
+api.commands?.onCommand.addListener((cmd) => {
+  if (cmd === 'open-desk') openDesk();
+  if (cmd === 'sleep-mat') sleepMat();
+});
+api.runtime.onMessage.addListener((msg) => {
+  if (msg?.type === 'backfill') backfill();
+  if (msg?.type === 'mat-add') matUpdate((m) => [...[].concat(msg.ids).reverse().reduce((acc, id) => [id, ...acc.filter((x) => x !== id)], m)]);
+  if (msg?.type === 'mat-remove') matUpdate((m) => m.filter((id) => id !== msg.id));
+  if (msg?.type === 'mat-sleep') sleepMat();
+});
