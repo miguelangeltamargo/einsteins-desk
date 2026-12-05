@@ -6,6 +6,8 @@ export const DEFAULTS = {
   clickAction: 'open',  // 'open' = click goes to the tab, 'preview' = click shows a big preview first
   peek: true,           // Firefox/Zen: tab bar keeps only the most recent tabs, the rest live on the desk
   peekCount: 8,
+  matFull: true,        // when a sheet leaves the mat, the next most recent tab takes its place
+  pinned: 'box',        // pinned / Zen Essential tabs: 'box' = own section, 'hide' = not shown
   mode: 'lean',         // 'lean' = top bite only; 'full' (coming) = scrollable sheets, summaries
 };
 

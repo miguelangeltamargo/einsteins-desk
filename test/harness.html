@@ -21,8 +21,11 @@
     ['Desk lamp, warm', 'https://woodshop.store/lamp', 35, '#9c5a22', { discarded: true }],
     ['Thai basil chicken', 'https://quickpan.recipes/thai', 65, '#d9480f'],
     ['Working memory and ADHD', 'https://mindjournal.org/wm', 120, '#5b4bd6', { nobite: true }],
+    ['Mail (pinned)', 'https://mail.home/pinned', 1, '#1a73e8', { pinned: true }],
+    ['Calendar (pinned)', 'https://cal.home/', 1, '#0b8043', { pinned: true }],
+    ...Array.from({ length: 14 }, (_, i) => [`Docs page ${i + 1}`, `https://docs.example.dev/p${i}`, 300 + i, '#495057']),
   ];
-  const tabs = T.map(([title, url, ago, c, o = {}], i) => ({ id: 100 + i, windowId: 1, title, url, lastAccessed: now - ago * M, active: i === 0, discarded: !!o.discarded, audible: !!o.audible, mutedInfo: { muted: false }, _c: c, _nobite: !!o.nobite }));
+  const tabs = T.map(([title, url, ago, c, o = {}], i) => ({ id: 100 + i, windowId: 1, title, url, lastAccessed: now - ago * M, active: i === 0, discarded: !!o.discarded, audible: !!o.audible, mutedInfo: { muted: false }, pinned: !!o.pinned, _c: c, _nobite: !!o.nobite }));
   const store = { mat: [100, 104, 101] }, listeners = [];
   window.__tabs = tabs;
   window.chrome = {

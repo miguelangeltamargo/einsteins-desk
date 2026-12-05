@@ -17,7 +17,8 @@ const IC = {
 let S = [], stacks = {}, looseCols = null, mode = 'desk', deskH = 560, fanK = null, pendingRename = null, selfId = null;
 let drag = null, needSync = false, seed = 7, matIds = [], q = '';
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const byId = (id) => S.find((s) => s.id == id);
+let ES = []; // pinned / Zen Essential tabs: never on the desk itself
+const byId = (id) => S.find((s) => s.id == id) ?? ES.find((s) => s.id == id);
 const urls = new Map(); // tabId -> { at, url } object URLs for bite images
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, '') || u; } catch { return u || ''; } };
 const colorFor = (h) => { let x = 0; for (const ch of h) x = (x * 31 + ch.charCodeAt(0)) >>> 0; return `hsl(${x % 360} 42% 36%)`; };
@@ -50,7 +51,7 @@ async function sync(initial) {
   const bmap = new Map(bites.map((b) => [b.tabId, b]));
   for (const [id, u] of urls) if (!bmap.has(id)) { URL.revokeObjectURL(u.url); urls.delete(id); }
   const deskUrl = api.runtime.getURL('');
-  S = tabs.filter((t) => t.id !== selfId && !(t.url || '').startsWith(deskUrl)).map((t, i) => {
+  const all = tabs.filter((t) => t.id !== selfId && !(t.url || '').startsWith(deskUrl)).map((t, i) => {
     const b = bmap.get(t.id);
     let img = null;
     if (b) {
@@ -62,10 +63,12 @@ async function sync(initial) {
     return {
       id: t.id, win: t.windowId, t: t.title || t.url || 'Untitled', d, url: t.url, fav: t.favIconUrl,
       at: t.lastAccessed || Date.now() - i * 1000, audio: !!t.audible, muted: !!t.mutedInfo?.muted,
-      live: !t.discarded, active: t.active, img, c: colorFor(d), st: null, hidden: !!t.hidden,
+      live: !t.discarded, active: t.active, img, c: colorFor(d), st: null, hidden: !!t.hidden, pinned: !!t.pinned,
       x: p?.x ?? sp?.x, y: p?.y ?? sp?.y, r: p?.r ?? sp?.r ?? (rnd() - 0.5) * 6,
     };
   });
+  ES = all.filter((s) => s.pinned);
+  S = all.filter((s) => !s.pinned);
   const ids = new Set(S.map((s) => s.id));
   for (const k in stacks) {
     stacks[k].order = stacks[k].order.filter((id) => ids.has(id));
@@ -155,7 +158,12 @@ const byRecent = () => [...S].sort((a, b) => b.at - a.at);
 // ---------- render ----------
 function render() {
   document.querySelectorAll('.modes button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.m === mode));
+  // Re-rendering replaces the HTML; keep the page and every stack box where you had them scrolled.
+  const wy = scrollY, tops = {};
+  view.querySelectorAll('.grp').forEach((g) => (tops[g.dataset.g] = g.querySelector('.gbody').scrollTop));
   mode === 'desk' ? renderDesk() : renderGrid();
+  view.querySelectorAll('.grp').forEach((g) => { if (tops[g.dataset.g]) g.querySelector('.gbody').scrollTop = tops[g.dataset.g]; });
+  scrollTo(scrollX, wy);
   renderMat();
   if (pendingRename && mode === 'desk') { const k = pendingRename; pendingRename = null; startRename(k); }
 }
@@ -168,7 +176,8 @@ function renderDesk() {
   }).join('');
   const loose = S.filter((s) => !s.st).map((s) => sheet(s, `style="left:${s.x}px;top:${s.y}px;transform:rotate(${s.r}deg)"`)).join('');
   const maxY = Math.max(0, ...S.filter((s) => !s.st).map((s) => s.y), ...Object.values(stacks).map((s) => s.y));
-  view.innerHTML = `<div id="desk" style="height:${Math.max(deskH, maxY + 200)}px">${piles}${loose}${S.length ? '' : '<div class="empty">No other tabs open. Open a few sites and they will land here.</div>'}</div>`;
+  const ess = cfg.pinned === 'box' && ES.length ? `<section class="ess" aria-label="Pinned and Essential tabs"><h2>Essentials <small>${ES.length} · always open</small></h2><div class="essrow">${ES.filter(hit).map((s) => sheet(s)).join('')}</div></section>` : '';
+  view.innerHTML = `${ess}<div id="desk" style="height:${Math.max(deskH, maxY + 200)}px">${piles}${loose}${S.length ? '' : '<div class="empty">No other tabs open. Open a few sites and they will land here.</div>'}</div>`;
   $('#spread').onclick = () => { spread(); render(); };
   $('#bysite').onclick = () => { groupBySite(); render(); };
 }
@@ -196,10 +205,11 @@ function renderGrid() {
   const recent = (items) => Math.max(...items.map((s) => s.at));
   const groups = [...Object.entries(stacks).map(([k, st]) => ({ key: k, name: st.name, items: st.order.map(byId).filter(hit) })), { key: '_loose', name: 'Loose sheets', items: byRecent().filter((s) => !s.st && hit(s)) }]
     .filter((g) => g.items.length).sort((a, b) => recent(b.items) - recent(a.items));
+  if (cfg.pinned === 'box' && ES.filter(hit).length) groups.push({ key: '_pinned', name: 'Essentials', items: ES.filter(hit) });
   const sx = $('#hs')?.scrollLeft || 0;
   view.innerHTML = `<div class="hs" id="hs">${groups.map((g) => {
-    const n = g.items.length, c = gcols(g.key, n);
-    return `<section class="grp" data-g="${esc(g.key)}"><div class="ghead">${g.key === '_loose' ? '<h2>Loose sheets</h2>' : `<input class="gname" data-rn="${esc(g.key)}" value="${esc(g.name)}" maxlength="40" aria-label="Stack name">`}<small class="shape">${n} sheets · ${c} × ${Math.ceil(n / c)}</small></div><div class="gbody"><div class="gr" style="grid-template-columns:repeat(${c},var(--cw))">${g.items.map((s) => sheet(s)).join('')}</div></div><div class="rs" data-rs="${esc(g.key)}" title="Drag to change how many columns this stack uses"></div></section>`;
+    const n = g.items.length, fixed = g.key === '_pinned', c = fixed ? Math.min(n, fitCols()) : gcols(g.key, n);
+    return `<section class="grp ${fixed ? 'essgrp' : ''}" data-g="${esc(g.key)}"><div class="ghead">${fixed ? '<h2>Essentials</h2>' : g.key === '_loose' ? '<h2>Loose sheets</h2>' : `<input class="gname" data-rn="${esc(g.key)}" value="${esc(g.name)}" maxlength="40" aria-label="Stack name">`}<small class="shape">${n} sheets · ${c} × ${Math.ceil(n / c)}</small></div><div class="gbody"><div class="gr" style="grid-template-columns:repeat(${c},var(--cw))">${g.items.map((s) => sheet(s)).join('')}</div></div>${fixed ? '' : `<div class="rs" data-rs="${esc(g.key)}" title="Drag to change how many columns this stack uses"></div>`}</section>`;
   }).join('') || `<p class="nores">No sheets match "${esc(q)}".</p>`}</div>`;
   const hs = $('#hs'); hs.scrollLeft = sx;
   const step = (d) => hs.scrollBy({ left: d * hs.clientWidth * 0.7, behavior: 'smooth' });
@@ -286,7 +296,11 @@ async function renderSettings() {
     <h3>Focus mat</h3>
     <label><span>Sheets on the mat: <input type="number" min="3" max="30" data-k="peekCount" value="${cfg.peekCount}"></span></label>
     ${chk('peek', 'Tab bar shows only the sheets on my focus mat', canHide ? 'Everything else stays open on the desk. Pinned tabs always stay.' : 'Needs Firefox or Zen. Chrome and Safari don\'t let extensions hide tabs.', !canHide)}
-    <p class="stat">Alt+Shift+S puts everything on the mat to sleep (except the tab you're on).</p>
+    ${chk('matFull', 'Keep the mat full', 'When a sheet leaves the mat (closed or dragged off), your next most recent tab takes its place.')}
+    <p class="stat">Alt+Shift+S puts everything on the mat to sleep except the tab you're on. Alt+Shift+Z sleeps the tab you're on and jumps to the next one. You can also right-click a tab in the tab bar → Sleep tab.</p>
+    <h3>Pinned and Essential tabs</h3>
+    ${rad('pinned', 'box', 'Show them in their own box', 'Kept apart from your stacks so you never have to sort them.')}
+    ${rad('pinned', 'hide', 'Hide them from the desk and grid')}
     <h3>Memory</h3>
     ${rad('mode', 'lean', 'Lean', 'Saves only the top of each page, about 10–20 KB per tab.')}
     ${rad('mode', 'full', 'Full <span class="tag">Coming soon</span>', 'Scrollable sheets for your 50 most recent tabs, AI summaries. Uses more memory.', true)}
@@ -356,6 +370,7 @@ document.addEventListener('keydown', (e) => {
 });
 view.addEventListener('click', (e) => {
   const l = e.target.closest('[data-lab]'); if (l) { startRename(l.dataset.lab); return; }
+  const es = e.target.closest('.ess .sheet'); if (es) { open(+es.dataset.id); return; }
   if (mode !== 'grid' || e.target.closest('input,.rs')) return;
   const sh = e.target.closest('.sheet'); if (sh) open(+sh.dataset.id);
 });
@@ -454,7 +469,7 @@ function renderMat() {
     <p class="mathelp">${canHide && cfg.peek ? 'These are the tabs in your tab bar.' : 'Your working set.'} Drag a sheet here or press its mat button. Drag one out to take it off.</p>
     <div class="matlist">${items.map((s) => `<div class="matitem" data-mid="${s.id}">${sheet(s)}</div>`).join('') || '<p class="mathelp">Empty. Drop sheets here.</p>'}</div></div>`;
   $('#mathandle').onclick = () => { box.classList.toggle('open'); renderMat(); };
-  $('#matsleep').onclick = () => { matSend({ type: 'mat-sleep' }); toast('Put the focus mat to sleep. Those tabs now wait on the desk.'); };
+  $('#matsleep').onclick = () => { matSend({ type: 'mat-sleep' }); toast('Put the focus mat to sleep. The tabs stay on the mat and wake when you click them.'); };
 }
 // drag a sheet off the mat to take it off
 $('#mat').addEventListener('pointerdown', (e) => {

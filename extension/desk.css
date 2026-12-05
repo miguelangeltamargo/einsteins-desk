@@ -154,3 +154,12 @@ body.drag #mat:not(.open) .mathandle{padding:16px 40px;min-height:320px}
 .act.mt.on{opacity:1;background:var(--acc);color:#141714}
 .pile .sheet:not(:last-of-type) .act.mt.on{display:none}
 @media(hover:none){.act.mt{opacity:1}}
+
+/* pinned / Essential tabs */
+.ess{margin:16px max(3vw,16px) 0 16px;border:2px dashed #ffffff33;border-radius:14px;padding:10px 14px 0}
+.ess h2{font:700 15px system-ui,sans-serif;color:#fff;margin:0}
+.ess h2 small{font-weight:400;color:var(--mute);font-size:13px;margin-left:6px}
+.essrow{display:flex;gap:20px;overflow-x:auto;padding:16px 14px 34px 2px}
+.ess .sheet{--s:.4;cursor:pointer}
+.ess .cap{font-size:12px}
+.essgrp{border-style:dotted}

@@ -129,12 +129,27 @@ function matUpdate(change) {
     }
     mat = mat.filter((id) => matEligible(alive.get(id)));
     mat = [...new Set(change ? change(mat, alive) : mat)].filter((id) => matEligible(alive.get(id))).slice(0, cfg.peekCount);
+    if (cfg.matFull && mat.length < cfg.peekCount) {
+      // Keep the mat full: pull in the next most recent tabs. Skip tabs you took off by hand
+      // (until you visit them again) and tabs hidden by someone else (other Zen workspaces).
+      const { matOut = [], peekHidden = [] } = await api.storage.local.get(['matOut', 'peekHidden']);
+      const out = new Set(matOut), ours = new Set(peekHidden), on = new Set(mat);
+      const next = tabs.filter((t) => matEligible(t) && !on.has(t.id) && !out.has(t.id) && !(t.hidden && !ours.has(t.id)))
+        .sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+      for (const t of next) { if (mat.length >= cfg.peekCount) break; mat.push(t.id); }
+    }
     await api.storage.local.set({ mat });
     await applyHide(mat, tabs, cfg);
   }).catch((e) => console.warn('focus mat', e));
   return matQ;
 }
 const toFront = (id) => (m) => [id, ...m.filter((x) => x !== id)];
+// Tabs taken off the mat by hand stay off until you visit them again.
+async function markOut(id, out = true) {
+  const { matOut = [] } = await api.storage.local.get('matOut');
+  const set = new Set(matOut); out ? set.add(id) : set.delete(id);
+  await api.storage.local.set({ matOut: [...set].slice(-200) });
+}
 
 async function applyHide(mat, tabs, cfg) {
   if (!canHide) return;
@@ -154,23 +169,53 @@ async function applyHide(mat, tabs, cfg) {
   await api.storage.local.set({ peekHidden: [...ours] });
 }
 
-// Clear the mat: everything except the tab you're on goes to sleep on the desk.
+// Sleep everything on the mat except the tab you're on. They stay on the mat (asleep),
+// so the mat stays full; clicking one wakes it.
 async function sleepMat() {
+  if (!api.tabs.discard) return;
   const { mat = [] } = await api.storage.local.get('mat');
   const tabs = await api.tabs.query({});
   const active = new Set(tabs.filter((t) => t.active).map((t) => t.id));
-  const sleepers = mat.filter((id) => !active.has(id));
-  await matUpdate((m) => m.filter((id) => active.has(id)));
-  if (api.tabs.discard) for (const id of sleepers) await api.tabs.discard(id).catch(() => {});
+  for (const id of mat) if (!active.has(id)) await api.tabs.discard(id).catch(() => {});
 }
 
+// Sleep one tab. If it's the tab you're on, jump to the next tab on the mat first
+// (browsers can't put the active tab to sleep).
+async function sleepTab(tab) {
+  if (!api.tabs.discard || !tab) return;
+  if (tab.active) {
+    const { mat = [] } = await api.storage.local.get('mat');
+    const tabs = await api.tabs.query({ windowId: tab.windowId });
+    const ids = new Set(tabs.map((t) => t.id));
+    const nextId = mat.find((id) => id !== tab.id && ids.has(id))
+      ?? tabs.filter((t) => t.id !== tab.id && !t.hidden).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0]?.id;
+    if (nextId == null) return;
+    await api.tabs.update(nextId, { active: true });
+  }
+  await api.tabs.discard(tab.id).catch(() => {});
+}
+
+// Right-click a tab in the tab bar → "Sleep tab" (Firefox/Zen; Chrome has no tab context menu).
+const menus = api.menus;
+function setupMenus() {
+  if (!menus) return;
+  menus.removeAll().then(() => {
+    menus.create({ id: 'sleep-tab', title: 'Sleep tab', contexts: ['tab'] });
+    menus.create({ id: 'off-mat', title: 'Take off focus mat', contexts: ['tab'] });
+  }).catch(() => {});
+}
+menus?.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId === 'sleep-tab') sleepTab(tab);
+  if (info.menuItemId === 'off-mat') { await markOut(tab.id); matUpdate((m) => m.filter((id) => id !== tab.id)); }
+});
+
 // ---- events ------------------------------------------------------------------
-api.tabs.onActivated.addListener(({ tabId }) => { schedule(tabId); matUpdate(toFront(tabId)); });
+api.tabs.onActivated.addListener(({ tabId }) => { schedule(tabId); markOut(tabId, false).then(() => matUpdate(toFront(tabId))); });
 api.tabs.onCreated.addListener((t) => matUpdate(toFront(t.id)));
 api.tabs.onRemoved.addListener(() => matUpdate());
 api.storage.onChanged.addListener((ch) => { if (ch.settings) matUpdate(); });
-api.runtime.onStartup?.addListener(() => matUpdate());
-api.runtime.onInstalled?.addListener(() => matUpdate());
+api.runtime.onStartup?.addListener(() => { setupMenus(); matUpdate(); });
+api.runtime.onInstalled?.addListener(() => { setupMenus(); matUpdate(); });
 api.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (change.status === 'complete' && (tab.active || canCaptureAnyTab)) schedule(tabId, 900);
 });
@@ -190,10 +235,11 @@ api.action.onClicked.addListener(openDesk);
 api.commands?.onCommand.addListener((cmd) => {
   if (cmd === 'open-desk') openDesk();
   if (cmd === 'sleep-mat') sleepMat();
+  if (cmd === 'sleep-tab') api.tabs.query({ active: true, currentWindow: true }).then(([t]) => sleepTab(t));
 });
 api.runtime.onMessage.addListener((msg) => {
   if (msg?.type === 'backfill') backfill();
   if (msg?.type === 'mat-add') matUpdate((m) => [...[].concat(msg.ids).reverse().reduce((acc, id) => [id, ...acc.filter((x) => x !== id)], m)]);
-  if (msg?.type === 'mat-remove') matUpdate((m) => m.filter((id) => id !== msg.id));
+  if (msg?.type === 'mat-remove') markOut(msg.id).then(() => matUpdate((m) => m.filter((id) => id !== msg.id)));
   if (msg?.type === 'mat-sleep') sleepMat();
 });
