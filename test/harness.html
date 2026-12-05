@@ -38,14 +38,15 @@
       onCreated: ev(), onRemoved: ev(), onActivated: ev(), onMoved: ev(), onAttached: ev(), onDetached: ev(), onUpdated: ev(),
     },
     windows: { update: async () => {} },
-    storage: { local: { get: async (k) => ({ [k]: store[k] }), set: async (o) => { const ch = {}; for (const k in o) ch[k] = { newValue: o[k] }; Object.assign(store, o); listeners.forEach((f) => f(ch)); } }, onChanged: { addListener: (f) => listeners.push(f) } },
+    storage: { local: { get: async (k) => Object.fromEntries([].concat(k).map((x) => [x, store[x]])), set: async (o) => { const ch = {}; for (const k in o) ch[k] = { newValue: o[k] }; Object.assign(store, o); listeners.forEach((f) => f(ch)); } }, onChanged: { addListener: (f) => listeners.push(f) } },
     runtime: { getURL: (p) => 'chrome-extension://fake/' + p, onMessage: ev(), sendMessage: async (m) => {
       window.__log.push(['msg', m.type]);
       let mat = store.mat || [];
       if (m.type === 'mat-add') for (const id of [].concat(m.ids).reverse()) mat = [id, ...mat.filter((x) => x !== id)];
       if (m.type === 'mat-remove') mat = mat.filter((x) => x !== m.id);
       if (m.type === 'mat-sleep') mat = [];
-      if (m.type.startsWith('mat')) await window.chrome.storage.local.set({ mat: mat.slice(0, 8) });
+      if (m.type === 'sleep-tab') { tabs.find((t) => t.id === m.id).discarded = true; mat = mat.filter((x) => x !== m.id); }
+      if (m.type.startsWith('mat') || m.type === 'sleep-tab') await window.chrome.storage.local.set({ mat: mat.slice(0, 8) });
     } },
   };
   window.__log = [];

@@ -34,7 +34,7 @@
       "suggested_key": {
         "default": "Alt+Shift+S"
       },
-      "description": "Sleep the tabs on the focus mat (except the one you're on)"
+      "description": "Sleep the focus mat (except the tab you're on) and refill it with the next tabs"
     },
     "sleep-tab": {
       "suggested_key": {
