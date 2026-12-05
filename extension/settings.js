@@ -1,0 +1,17 @@
+// Settings shared by the desk page and the background script.
+export const DEFAULTS = {
+  showTitle: true,      // big "Einstein's Desk" title
+  showHelp: true,       // one-line tips next to the buttons
+  showFooter: false,    // legend at the bottom (dots, speaker, etc.)
+  clickAction: 'open',  // 'open' = click goes to the tab, 'preview' = click shows a big preview first
+  peek: true,           // Firefox/Zen: tab bar keeps only the most recent tabs, the rest live on the desk
+  peekCount: 8,
+  mode: 'lean',         // 'lean' = top bite only; 'full' (coming) = scrollable sheets, summaries
+};
+
+export async function getSettings(api) {
+  const { settings } = await api.storage.local.get('settings');
+  return { ...DEFAULTS, ...(settings || {}) };
+}
+
+export const saveSettings = (api, s) => api.storage.local.set({ settings: s });

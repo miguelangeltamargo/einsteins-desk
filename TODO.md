@@ -1,0 +1,37 @@
+# Einstein's Desk — to-do
+
+Prototype: `prototype/desk.html` · live at https://claude.ai/artifact/RpWg36XYBBq8yvudMZmMSj
+Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO, App Store for Safari, Chrome Web Store).
+
+## Done
+- [x] Desk view: sheets move one at a time, Shift + drag moves a stack, scroll over a stack to flip it
+- [x] Drop a sheet on another to stack (by overlap); name stacks when created or by clicking the name
+- [x] Spread everything out (no overlap) / Tidy (Group by site in the extension)
+- [x] Grid: stacks side by side, most recent first; dashed box with a handle to reshape; scroll down tall stacks
+- [x] Stack view: drag to reorder; "Pull out" keeps it open
+- [x] Close (with undo), mute and sleep buttons on every sheet
+- [x] Prototype: Option + scroll over a loaded sheet scrolls its page
+- [x] Extension v0.1 (one codebase for Zen/Firefox, Chrome, Safari) + Rust/WASM image core
+- [x] Settings panel; leaner header; title/help/footer can be hidden; click = go to tab or preview
+- [x] Peek (Zen/Firefox): tab bar shows only your 8 most recent tabs; the rest stay on the desk
+
+## Now: testing
+- [ ] **Zen:** load it, browse normally for a day, fix what feels off
+- [ ] **Safari:** build the Xcode wrapper (`xcrun safari-web-extension-converter`), test
+- [ ] **Chrome:** load unpacked, test (no tab hiding there: Peek needs another approach, e.g. collapsed tab groups)
+- [ ] **200-tab test.** Measure the desk page's memory and the bite store with 50 / 100 / 200 tabs (about:memory in Zen, Task Manager in Chrome). Target: under ~30 MB for the desk with 200 tabs in lean mode.
+
+## Next
+- [ ] Stacks survive a browser restart (tab ids change on restart; match by URL)
+- [ ] Peek: confirm it plays well with Zen workspaces and pinned/essential tabs
+- [ ] Icons, then signing/publishing for each store
+
+## Bigger features
+- [ ] **Full mode vs lean mode (setting).** Lean = top bite only. Full = scrollable sheets, capped at the **50 most recent** tabs; the rest keep only their bite. Find the smallest format for the scrollable part (tiles loaded only while scrolling, lower quality further down).
+- [ ] **Option + scroll in the real extension** (part of full mode): capture more of the page for loaded tabs.
+- [ ] **Expand a sheet on the desk.** Drag a corner or press a button to make a sheet bigger and *live* right on the desk, so several sites can run side by side without split view. Research: most sites block being embedded (X-Frame-Options/CSP), so this may need header rules (declarativeNetRequest) or the browser's own split view.
+- [ ] **Low-memory "background" mode for a tab.** Not asleep: keeps basics running (e.g. music keeps playing) but uses less memory. Research what each browser allows (throttling, freezing, discarding all but audio).
+- [ ] **AI summaries** (opt-in, part of full mode). A short summary per sheet and per stack ("what was I doing here?"). Could also produce a lighter text "render" of a sheet that needs less memory than an image. Decide: on-device model vs API, privacy, cost, memory.
+- [ ] **Memory deep dive (Rust).** Beyond sleeping tabs + tiny bites: cache format, decoding only what's on screen, how aggressively to sleep tabs.
+- [ ] **Appearance customization.** Desk colors, sheet style, and so on.
+- [ ] Maybe redesign the stack view (currently one long sideways row).

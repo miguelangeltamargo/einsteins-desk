@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Einstein's Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: a working concept toy, calm and tactile
+   IDEA a leather desk blotter with sheets of paper on it; each open site is a sheet showing its top bite
+   PICTURE the desk itself, full width, sheets spread out, stacks you can flip through
+   COLOUR blotter green #23392f ground, white paper, near-black ink, accent yellow #ffd23f for "recent" and handles
+   TYPE Space Grotesk for titles, Inter for UI
+   LAYOUT title + view switch across the top, then the surface fills the screen; phone: same order, smaller sheets */
+:root{color-scheme:light dark;--bg:light-dark(#f6f6f3,#121513);--ink:light-dark(#141714,#eceee9);--mute:light-dark(#5d645e,#a3aba4);--line:light-dark(#d9dcd6,#2b302c);--chip:light-dark(#fff,#1c201d);--desk:#23392f;--desk2:#1b2e26;--acc:#ffd23f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{background:var(--desk2)}
+body{margin:0;min-height:100vh;background:radial-gradient(120% 70% at 30% 0%,var(--desk),var(--desk2)) fixed;color:#eef3ef;font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding:22px max(5vw,16px) 14px}
+h1{font:700 clamp(30px,4vw,44px)/1.05 "Space Grotesk",sans-serif;letter-spacing:-.02em;margin:0;color:#fff}
+header p{margin:6px 0 0;color:#a9bdb2;max-width:64ch}
+.modes{display:flex;gap:4px;background:#ffffff12;border:1px solid #ffffff26;border-radius:12px;padding:4px}
+.modes button{font:500 15px Inter,sans-serif;border:0;background:none;color:#eef3ef;padding:10px 18px;border-radius:9px;cursor:pointer;min-height:44px}
+.modes button[aria-pressed=true]{background:#eef3ef;color:#141714}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 max(5vw,16px) 6px;color:#a9bdb2;font-size:14px}
+.tools kbd{font:600 12px Inter,sans-serif;border:1px solid #ffffff40;border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:#ffffff14;color:#fff}
+.btn{font:500 14px Inter,sans-serif;border:1px solid #ffffff2e;background:#ffffff14;color:#eef3ef;padding:9px 14px;border-radius:10px;cursor:pointer;min-height:40px}
+.btn:hover{background:#ffffff24}
+.surface{position:relative;overflow:hidden;border-top:1px solid #ffffff14}
+.cap .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#69db7c;margin-right:6px;vertical-align:1px}
+.scr{will-change:transform}
+#desk{position:relative;min-height:560px;touch-action:none}
+.sheet{--s:.56;position:relative;width:calc(320px*var(--s));height:calc(240px*var(--s));flex:none;cursor:grab;user-select:none}
+.pg{position:absolute;left:0;top:0;width:320px;height:240px;transform:scale(var(--s));transform-origin:0 0;background:#fff;color:#1c1c1c;overflow:hidden;border-radius:3px;box-shadow:0 1px 2px #0004,0 6px 14px -6px #0006;font:11px/1.35 Inter,sans-serif;pointer-events:none}
+.pg::after{content:"";position:absolute;inset:auto 0 0;height:36px;background:linear-gradient(#fff0,#fff)}
+.cap{position:absolute;left:0;right:0;top:100%;margin-top:6px;font:500 13px/1.25 Inter,sans-serif;color:#eef3ef;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.cap small{color:#a9bdb2;font-weight:400}
+.fresh .pg{outline:3px solid var(--acc);outline-offset:2px}
+/* sheet actions */
+.acts{position:absolute;top:-11px;right:-11px;display:flex;gap:5px;z-index:3}
+.act{width:30px;height:30px;padding:0;border:0;border-radius:50%;background:#141714;color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 6px #0007}
+.act svg{width:15px;height:15px}
+.act.x{opacity:0;transition:opacity .15s}
+.sheet:hover .act.x,.act:focus-visible{opacity:1}
+.act.snd{background:var(--acc);color:#141714}
+.act.snd.off{background:#141714;color:#fff}
+.act:hover{transform:scale(1.08)}
+@media(hover:none){.act.x{opacity:1}}
+/* desk */
+#desk>.sheet,#desk>.pile{position:absolute}
+.dragging{z-index:99!important;filter:drop-shadow(0 18px 18px #0006);pointer-events:none;cursor:grabbing}
+.target .pg,.pile.target .sheet:last-of-type .pg{outline:3px dashed #fff;outline-offset:4px}
+.pile{width:179px;height:134px}
+.pile .sheet{position:absolute;left:0;top:0}
+.pile .sheet:not(:last-of-type) .acts{display:none}
+.pile .lab{position:absolute;left:0;top:calc(100% + 12px);background:var(--acc);color:#141714;font:600 13px Inter,sans-serif;padding:3px 9px;border-radius:6px;white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis;cursor:text}
+.pile .lab small{font-weight:400}
+.pile .lab:hover{outline:2px solid #fff}
+.labin{position:absolute;left:0;top:calc(100% + 9px);width:210px;font:600 15px Inter,sans-serif;padding:4px 8px;border:2px solid var(--acc);border-radius:6px;background:#fff;color:#141714;z-index:5}
+.pile .cap{display:none}
+/* page top bites */
+.bar{height:22px;display:flex;align-items:center;gap:6px;padding:0 10px;color:#fff;font-weight:600;font-size:10px}
+.bar i{width:9px;height:9px;border-radius:50%;background:#fff9}
+.in{padding:12px 14px}
+.h{font:700 19px/1.1 "Space Grotesk",sans-serif;letter-spacing:-.01em;margin:0 0 8px}
+.ln{height:6px;border-radius:3px;background:#0000001c;margin:7px 0}
+.code{background:#16191d;border-radius:5px;padding:8px;margin-top:8px}
+.code .ln{background:#7fd1ff55;height:5px;margin:5px 0}
+.row{display:flex;gap:10px;align-items:center}
+.img{border-radius:5px;flex:none}
+.vid{background:#0e0e0e;height:150px;display:grid;place-items:center}
+.vid b{width:0;height:0;border-left:26px solid #fff;border-top:16px solid transparent;border-bottom:16px solid transparent}
+.mrow{display:flex;gap:8px;padding:7px 0;border-bottom:1px solid #0001;font-size:11px}
+.mrow b{width:70px;flex:none}
+.map{height:218px;background:#cfe6f2;position:relative}
+.map span{position:absolute;border-radius:40%;background:#bfe0a8}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:10px}
+.tiles div{height:84px;border-radius:5px}
+.price{font:700 18px "Space Grotesk",sans-serif}
+/* grid: stacks side by side, each a resizable dashed box */
+.hs{display:flex;align-items:flex-start;gap:40px;overflow-x:auto;padding:28px max(5vw,16px) 28px;scroll-padding-inline:max(5vw,16px);scroll-snap-type:x proximity}
+.grp{flex:none;position:relative;border:2px dashed #ffffff3d;border-radius:14px;padding:12px 8px 0 18px;scroll-snap-align:start}
+.grp:hover,.grp.sizing{border-color:#ffffff99}
+.ghead{display:flex;align-items:baseline;gap:10px;margin:0 10px 4px 0}
+.ghead h2{font:700 20px "Space Grotesk",sans-serif;color:#fff;margin:0;white-space:nowrap}
+.gname{font:700 20px "Space Grotesk",sans-serif;color:#fff;background:none;border:1px solid transparent;border-radius:6px;padding:1px 6px;margin-left:-7px;field-sizing:content;min-width:5ch;max-width:320px}
+.gname:hover,.gname:focus{border-color:#ffffff66;outline:none}
+.ghead small{color:#a9bdb2;font-size:14px;white-space:nowrap}
+.gbody{max-height:min(68vh,620px);overflow-y:auto;overflow-x:hidden;padding:14px 14px 0 0}
+.gr{--cw:199px;display:grid;gap:44px 22px;padding-bottom:40px}
+.gr .sheet{--s:.62;cursor:pointer}
+.rs{position:absolute;top:0;bottom:0;right:-12px;width:22px;cursor:ew-resize;touch-action:none}
+.rs::after{content:"";position:absolute;left:7px;top:50%;height:56px;margin-top:-28px;width:8px;border-radius:4px;background:var(--acc);box-shadow:0 0 0 3px var(--desk2)}
+/* stack view */
+#fan{position:fixed;inset:0;background:#0d1612ed;display:flex;flex-direction:column;justify-content:center;gap:14px;z-index:200;padding:24px 0}
+.fanhead{padding:0 max(5vw,16px);display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
+.fname{font:700 30px "Space Grotesk",sans-serif;color:#fff;background:none;border:1px solid #ffffff40;border-radius:8px;padding:2px 10px;margin-left:-11px;field-sizing:content;min-width:6ch;max-width:100%}
+.fname:focus{border-color:var(--acc);outline:none}
+.fanhead small{font-size:14px;color:#a9bdb2}
+.strip{display:flex;gap:32px;overflow-x:auto;scroll-snap-type:x proximity;padding:20px max(5vw,16px) 24px}
+.fitem{scroll-snap-align:center;flex:none;display:flex;flex-direction:column;gap:42px;align-items:flex-start;position:relative}
+.fitem.lift{opacity:.35}
+.fitem.before::before,.fitem.after::after{content:"";position:absolute;top:0;height:240px;width:5px;border-radius:3px;background:var(--acc)}
+.fitem.before::before{left:-19px}.fitem.after::after{right:-19px}
+.strip .sheet{--s:1;cursor:grab}
+.frow{display:flex;align-items:center;gap:10px;color:#a9bdb2;font-size:14px}
+.fanbar{display:flex;gap:8px;padding:0 max(5vw,16px)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:300;max-width:calc(100vw - 32px);display:flex;gap:14px;align-items:center}
+#toast button{font:600 14px Inter,sans-serif;background:var(--acc);color:#141714;border:0;border-radius:6px;padding:5px 10px;cursor:pointer}
+.note{padding:12px max(5vw,16px) 28px;color:#a9bdb2;font-size:13px;border-top:1px solid #ffffff14;margin:0}
+.gbody.snap{transition:width .2s cubic-bezier(.2,.8,.2,1)}
+@media(max-width:700px){#desk .sheet{--s:.4}#desk .pile{width:128px;height:96px}.cap{font-size:12px}.strip .sheet{--s:.85}.gr{--cw:160px}.gr .sheet{--s:.5}.fitem.before::before,.fitem.after::after{height:204px}}
+@media(prefers-reduced-motion:no-preference){#desk>.sheet,#desk>.pile{transition:left .35s,top .35s,transform .35s}#desk>.dragging{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Einstein's Desk</h1><p>Every open site is a sheet of paper showing its top bite. Grab any sheet, drop it on another to stack them, and spread them out again whenever you want.</p></div>
+  <div class="modes" role="group" aria-label="View">
+    <button id="m-desk" data-m="desk">Desk</button><button id="m-grid" data-m="grid">Grid</button>
+  </div>
+</header>
+<div class="tools" id="tools"></div>
+<div class="surface" id="view"></div>
+<p class="note">Sample sheets with made-up sites. In the real version each sheet is a tiny cached image of the page's top plus its title, saved when you leave it. Yellow outline = touched in the last 10 minutes. Yellow speaker = playing sound. Green dot = loaded (awake) sheet: in Grid, hold <b>Option</b> (Alt) and scroll over it to scroll down the page. Sheets without a dot are asleep and only keep their top bite.</p>
+<div id="fan" hidden></div>
+<div id="toast" hidden></div>
+<script>
+{
+const now=Date.now(),M=60000;
+const home={code:'Building the extension',desk:'New desk setup',dinner:"Tonight's dinner"};
+const S=[
+{id:1,t:'useEffect cleanup',d:'hookguide.dev',k:'docs',c:'#3b6ef5',ago:2,h:'code'},
+{id:2,t:'Stale closure in setInterval',d:'askcode.net',k:'qa',c:'#f08a24',ago:6,h:'code'},
+{id:3,t:'einsteins-desk / src',d:'gitbox.io',k:'repo',c:'#24292f',ago:9,h:'code'},
+{id:4,t:'tabs.captureTab()',d:'extdocs.dev',k:'docs',c:'#7a3ff2',ago:14,h:'code'},
+{id:5,t:'Walnut standing desk 140cm',d:'woodshop.store',k:'shop',c:'#9c5a22',ago:31,h:'desk'},
+{id:6,t:'Desk mats, compared',d:'gearnotes.blog',k:'article',c:'#0f8a5f',ago:40,h:'desk'},
+{id:7,t:'Monitor arms under $80',d:'gearnotes.blog',k:'list',c:'#0f8a5f',ago:44,h:'desk'},
+{id:8,t:'Lo-fi focus mix, 3 hours',d:'streamtube.tv',k:'video',c:'#d9252b',ago:3,h:null,audio:true},
+{id:9,t:'Inbox (4)',d:'mail.home',k:'mail',c:'#1a73e8',ago:22,h:null},
+{id:10,t:'Thai basil chicken',d:'quickpan.recipes',k:'article',c:'#d9480f',ago:65,h:'dinner'},
+{id:11,t:'Asian market near me',d:'maps.app',k:'map',c:'#2f9e44',ago:70,h:'dinner'},
+{id:12,t:'Working memory and ADHD',d:'mindjournal.org',k:'article',c:'#5b4bd6',ago:120,h:null},
+{id:13,t:'Spatial UI moodboard',d:'pinboard.design',k:'gallery',c:'#d6336c',ago:150,h:null},
+{id:14,t:'Browser theming basics',d:'cssplay.dev',k:'docs',c:'#0c8599',ago:200,h:null},
+{id:15,t:'Cooking podcast ep. 41',d:'podnest.fm',k:'video',c:'#7048e8',ago:80,h:'dinner'},
+{id:16,t:'Cable tray install guide',d:'gearnotes.blog',k:'article',c:'#0f8a5f',ago:52,h:'desk'},
+{id:17,t:'Desk lamp, warm 2700K',d:'woodshop.store',k:'shop',c:'#9c5a22',ago:58,h:'desk'},
+{id:18,t:'Ergonomic chair guide',d:'gearnotes.blog',k:'list',c:'#0f8a5f',ago:61,h:'desk'},
+{id:19,t:'Plant for low light',d:'leafy.shop',k:'shop',c:'#2b8a3e',ago:63,h:'desk'},
+{id:20,t:'Pegboard ideas',d:'pinboard.design',k:'gallery',c:'#d6336c',ago:66,h:'desk'}
+].map(s=>({...s,at:now-s.ago*M,st:null,x:0,y:0,r:0,muted:false,live:s.ago<45,sy:0}));
+const byId=id=>S.find(s=>s.id==id);
+let stacks={};  // key -> {name, order:[ids, top first], x, y, cols}
+let looseCols=null,seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+let mode='desk',deskH=560,fanK=null,pendingRename=null;
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const IC={
+  snd:'<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
+  muted:'<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  x:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>'
+};
+
+const small=()=>matchMedia('(max-width:700px)').matches;
+function slots(n){
+  const sw=small()?128:179,sh=small()?96:134,cw=sw+(small()?20:34),ch=sh+(small()?50:62);
+  const W=Math.max(view.clientWidth,320),cols=Math.max(1,Math.floor((W-24)/cw)),pad=Math.max(16,(W-cols*cw)/2+8);
+  deskH=Math.max(560,Math.ceil(n/cols)*ch+40);
+  return Array.from({length:n},(_,i)=>[pad+(i%cols)*cw+(rnd()-.5)*8,24+Math.floor(i/cols)*ch+(rnd()-.5)*8]);
+}
+function tidy(){
+  stacks={};S.forEach(s=>{s.st=s.h});
+  Object.keys(home).forEach(k=>stacks[k]={name:home[k],order:S.filter(s=>s.h===k).sort((a,b)=>b.at-a.at).map(s=>s.id)});
+  const items=[...Object.keys(stacks).map(pk=>({pk})),...S.filter(s=>!s.st).sort((a,b)=>b.at-a.at)];
+  slots(items.length).forEach((p,i)=>{const it=items[i];if(it.pk){stacks[it.pk].x=p[0];stacks[it.pk].y=p[1]}else{it.x=p[0];it.y=p[1];it.r=(rnd()-.5)*6}});
+  cleanStacks();
+}
+function spread(){
+  stacks={};const items=[...S].sort((a,b)=>b.at-a.at);
+  slots(items.length).forEach((p,i)=>{const s=items[i];s.st=null;s.x=p[0];s.y=p[1];s.r=(rnd()-.5)*6});
+}
+function pullFromStack(s){if(!s.st)return;const st=stacks[s.st];st.order=st.order.filter(id=>id!==s.id);s.st=null}
+function cleanStacks(){
+  for(const k in stacks){const st=stacks[k];
+    if(st.order.length===1){const s=byId(st.order[0]);s.st=null;s.x=st.x;s.y=st.y;s.r=(rnd()-.5)*6}
+    if(st.order.length<2)delete stacks[k]}
+}
+function rename(k,v){v=v.trim();if(v&&stacks[k])stacks[k].name=v.slice(0,40)}
+
+const L=n=>Array.from({length:n},(_,i)=>`<div class="ln" style="width:${55+((i*37)%40)}%"></div>`).join('');
+function bite(s){
+  const top=`<div class="bar" style="background:${s.c}"><i></i>${s.d}</div>`;
+  const b={
+    docs:`<div class="row" style="align-items:flex-start"><div style="width:70px;padding:12px 0 0 10px">${L(6)}</div><div class="in" style="flex:1"><p class="h">${s.t}</p>${L(2)}<div class="code">${L(4)}</div></div></div>`,
+    qa:`<div class="in"><p class="h">${s.t}</p><div class="row"><div class="price" style="color:${s.c}">▲ 214</div><div style="flex:1">${L(3)}</div></div><div class="code">${L(3)}</div></div>`,
+    repo:`<div class="in"><p class="h">${s.t}</p>${['manifest.json','desk.html','capture.js','stacks.js','README.md'].map(f=>`<div class="mrow"><b>▤ ${f}</b><span style="color:#888">updated today</span></div>`).join('')}</div>`,
+    shop:`<div class="in row" style="align-items:flex-start"><div class="img" style="width:120px;height:150px;background:linear-gradient(160deg,${s.c},#3a2410)"></div><div><p class="h">${s.t}</p><div class="price">$${40+s.id*23%400}</div>${L(3)}<div style="background:${s.c};color:#fff;padding:6px;border-radius:4px;text-align:center;margin-top:8px;font-weight:600">Add to cart</div></div></div>`,
+    article:`<div class="img" style="height:92px;border-radius:0;background:linear-gradient(120deg,${s.c},#ffd8a8)"></div><div class="in"><p class="h">${s.t}</p>${L(4)}</div>`,
+    list:`<div class="in"><p class="h">${s.t}</p>${['Flexi Duo','Steady Pro','Arc Lite','Budget One'].map((n,i)=>`<div class="mrow"><b>${i+1}. ${n}</b><span style="margin-left:auto">$${[79,74,62,39][i]}</span></div>`).join('')}</div>`,
+    video:`<div class="vid"><b></b></div><div class="in"><p class="h" style="font-size:16px">${s.t}</p>${L(1)}</div>`,
+    mail:`<div class="in">${[['Dana','Lunch Thursday?'],['Bank','Statement ready'],['Rent co.','December receipt'],['Sam','Photos from Sunday']].map(m=>`<div class="mrow"><b>${m[0]}</b><span>${m[1]}</span></div>`).join('')}</div>`,
+    map:`<div class="map"><span style="left:10%;top:15%;width:120px;height:70px"></span><span style="left:55%;top:50%;width:110px;height:80px"></span><span style="left:20%;top:62%;width:60px;height:40px"></span><div style="position:absolute;left:47%;top:38%;width:18px;height:18px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#e03131"></div></div>`,
+    gallery:`<div class="tiles">${['#ffc9c9','#a5d8ff','#b2f2bb','#ffec99','#d0bfff','#ffd8a8'].map(c=>`<div style="background:${c}"></div>`).join('')}</div>`
+  }[s.k];
+  return top+b+(s.live?more(s):'');
+}
+/* the rest of the page, only kept for loaded sheets */
+const more=s=>`<div class="in" style="border-top:1px solid #0001">${L(5)}<div class="img" style="height:90px;margin:10px 0;background:linear-gradient(120deg,#e9ecef,${s.c}55)"></div>${L(6)}<p class="h" style="font-size:15px;margin-top:14px">Further down the page</p>${L(7)}<div class="code">${L(5)}</div>${L(6)}<p class="h" style="font-size:15px;margin-top:14px">Comments and related</p>${L(8)}<p style="text-align:center;color:#999;margin:14px 0 6px">End of page</p></div>`;
+const ago=s=>{const m=Math.round((Date.now()-s.at)/M);return m<1?'just now':m<60?m+'m ago':Math.round(m/60)+'h ago'};
+const isFresh=s=>Date.now()-s.at<10*M;
+const acts=s=>`<div class="acts">${s.audio?`<button class="act snd ${s.muted?'off':''}" data-act="mute" data-id="${s.id}" aria-label="${s.muted?'Unmute':'Mute'} ${esc(s.t)}" title="${s.muted?'Unmute':'Mute'}">${s.muted?IC.muted:IC.snd}</button>`:''}<button class="act x" data-act="close" data-id="${s.id}" aria-label="Close ${esc(s.t)}" title="Close sheet">${IC.x}</button></div>`;
+const sheet=(s,extra='')=>`<div class="sheet ${isFresh(s)?'fresh':''}" data-id="${s.id}" ${extra}><div class="pg"><div class="scr" style="transform:translateY(${-s.sy}px)">${bite(s)}</div></div><div class="cap">${s.live?'<i class="dot" title="Loaded"></i>':''}${s.t} <small>· ${ago(s)}</small></div>${acts(s)}</div>`;
+const byRecent=()=>[...S].sort((a,b)=>b.at-a.at);
+const $=q=>document.querySelector(q),view=$('#view'),tools=$('#tools');
+
+function render(){
+  document.querySelectorAll('.modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
+  mode==='desk'?renderDesk():renderGrid();
+  if(pendingRename&&mode==='desk'){const k=pendingRename;pendingRename=null;startRename(k)}
+}
+function renderDesk(){
+  tools.innerHTML=`<button class="btn" id="spread">Spread everything out</button><button class="btn" id="tidy">Tidy into stacks</button><span>Drag a sheet to move it. Drop it on another to stack. Scroll over a stack to flip it. <kbd>Shift</kbd> + drag moves the whole stack. Click a stack's name to rename it.</span>`;
+  const piles=Object.entries(stacks).map(([k,st])=>{
+    const items=st.order.map(byId),shown=items.slice(0,4).reverse(),n=shown.length;
+    return `<div class="pile" data-pile="${k}" style="left:${st.x}px;top:${st.y}px">${shown.map((s,i)=>sheet(s,`style="transform:translate(${(n-1-i)*-5}px,${(n-1-i)*-5}px) rotate(${(i-n+1)*2.5}deg)"`)).join('')}<span class="lab" data-lab="${k}" title="Click to rename">${esc(st.name)} <small>· ${items.length}</small></span></div>`}).join('');
+  const loose=S.filter(s=>!s.st).map(s=>sheet(s,`style="left:${s.x}px;top:${s.y}px;transform:rotate(${s.r}deg)"`)).join('');
+  const maxY=Math.max(0,...S.filter(s=>!s.st).map(s=>s.y),...Object.values(stacks).map(s=>s.y));
+  view.innerHTML=`<div id="desk" style="height:${Math.max(deskH,maxY+200)}px">${piles}${loose}</div>`;
+  $('#spread').onclick=()=>{spread();render()};
+  $('#tidy').onclick=()=>{tidy();render()};
+}
+function startRename(k){
+  const lab=$(`.pile[data-pile="${k}"] .lab`);if(!lab||!stacks[k])return;
+  lab.outerHTML=`<input class="labin" id="rn-${k}" value="${esc(stacks[k].name)}" maxlength="40" aria-label="Stack name">`;
+  const i=$('#rn-'+k);let done=false;i.focus();i.select();
+  const finish=save=>{if(done)return;done=true;if(save)rename(k,i.value);render()};
+  i.onkeydown=e=>{if(e.key==='Enter')finish(true);if(e.key==='Escape')finish(false)};
+  i.onblur=()=>finish(true);
+}
+
+/* grid */
+const gcols=(key,n)=>Math.max(1,Math.min(n,(key==='_loose'?looseCols:stacks[key].cols)||Math.ceil(n/2)));
+function renderGrid(){
+  tools.innerHTML=`<button class="btn" id="gprev">← Back</button><button class="btn" id="gnext">More →</button><span>Most recently used stack first. Drag a stack's yellow handle to reshape it. Hold <kbd>Option</kbd> and scroll over a sheet with a green dot to scroll down its page.</span>`;
+  const recent=items=>Math.max(...items.map(s=>s.at));
+  const groups=[...Object.entries(stacks).map(([k,st])=>({key:k,name:st.name,items:st.order.map(byId)})),{key:'_loose',name:'Loose sheets',items:byRecent().filter(s=>!s.st)}].filter(g=>g.items.length).sort((a,b)=>recent(b.items)-recent(a.items));
+  const sx=$('#hs')?.scrollLeft||0;
+  view.innerHTML=`<div class="hs" id="hs">${groups.map(g=>{const n=g.items.length,c=gcols(g.key,n);
+    return `<section class="grp" data-g="${g.key}"><div class="ghead">${g.key==='_loose'?`<h2>Loose sheets</h2>`:`<input class="gname" data-rn="${g.key}" value="${esc(g.name)}" maxlength="40" aria-label="Stack name">`}<small class="shape">${n} sheets · ${c} × ${Math.ceil(n/c)}</small></div><div class="gbody"><div class="gr" style="grid-template-columns:repeat(${c},var(--cw))">${g.items.map(s=>sheet(s)).join('')}</div></div><div class="rs" data-rs="${g.key}" title="Drag to change how many columns this stack uses"></div></section>`}).join('')}</div>`;
+  const hs=$('#hs');hs.scrollLeft=sx;const step=d=>hs.scrollBy({left:d*hs.clientWidth*.7,behavior:'smooth'});
+  $('#gprev').onclick=()=>step(-1);$('#gnext').onclick=()=>step(1);
+  hs.addEventListener('wheel',e=>{
+    if(e.altKey){ // Option + scroll: scroll down inside one loaded sheet
+      const sh=e.target.closest('.sheet');if(!sh)return;e.preventDefault();const s=byId(sh.dataset.id);
+      if(!s.live){toast(`"${s.t}" is asleep, so only its top is saved. Open it to load the full page.`);return}
+      const scr=sh.querySelector('.scr'),max=Math.max(0,scr.scrollHeight-240);
+      s.sy=Math.max(0,Math.min(max,s.sy+(e.deltaY||e.deltaX)));scr.style.transform=`translateY(${-s.sy}px)`;return;
+    }
+    if(Math.abs(e.deltaY)<=Math.abs(e.deltaX))return;
+    const b=e.target.closest('.gbody');
+    if(b&&(e.deltaY>0?b.scrollTop+b.clientHeight<b.scrollHeight-1:b.scrollTop>0))return; // let a tall stack scroll down
+    hs.scrollLeft+=e.deltaY;e.preventDefault();
+  },{passive:false});
+  hs.addEventListener('pointerdown',e=>{
+    const h=e.target.closest('.rs');if(!h)return;e.preventDefault();
+    const key=h.dataset.rs,grp=h.closest('.grp'),body=grp.querySelector('.gbody'),gr=grp.querySelector('.gr'),shape=grp.querySelector('.shape'),n=gr.children.length;
+    const colW=gr.children[0].offsetWidth+22,c0=gcols(key,n),x0=e.clientX,w0=body.getBoundingClientRect().width;let c=c0;
+    const fit=c=>c*colW-22+14; // body width that exactly holds c columns (+ its right padding)
+    grp.classList.add('sizing');body.classList.remove('snap');body.style.width=w0+'px';h.setPointerCapture(e.pointerId);
+    h.onpointermove=ev=>{ // the box follows the pointer; sheets glide to their new spots when the column count changes
+      const w=Math.max(fit(1),Math.min(fit(n)+colW*.4,w0+ev.clientX-x0));body.style.width=w+'px';
+      const nc=Math.max(1,Math.min(n,Math.floor((w-14+22+colW*.35)/colW)));if(nc===c)return;c=nc;
+      flip(gr,()=>{gr.style.gridTemplateColumns=`repeat(${c},var(--cw))`});shape.textContent=`${n} sheets · ${c} × ${Math.ceil(n/c)}`;
+    };
+    h.onpointerup=()=>{h.onpointermove=h.onpointerup=null;grp.classList.remove('sizing');body.classList.add('snap');body.style.width=fit(c)+'px';setTimeout(()=>{body.classList.remove('snap');body.style.width=''},230);if(key==='_loose')looseCols=c;else stacks[key].cols=c};
+  });
+}
+const calm=matchMedia('(prefers-reduced-motion: reduce)');
+function flip(box,change){
+  const els=[...box.children],first=els.map(e=>e.getBoundingClientRect());change();if(calm.matches)return;
+  els.forEach((e,i)=>{const l=e.getBoundingClientRect(),dx=first[i].left-l.left,dy=first[i].top-l.top;if(dx||dy)e.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],{duration:240,easing:'cubic-bezier(.2,.8,.2,1)'})});
+}
+view.addEventListener('change',e=>{const k=e.target.dataset.rn;if(k)rename(k,e.target.value)});
+view.addEventListener('keydown',e=>{if(e.target.dataset.rn&&e.key==='Enter')e.target.blur()});
+
+function setMode(m){mode=m;render()}
+document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+
+let tt;function toast(m,undo){const t=$('#toast');t.innerHTML=`<span>${esc(m)}</span>${undo?'<button id="undo">Undo</button>':''}`;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,undo?5000:2200);if(undo)$('#undo').onclick=()=>{undo();t.hidden=true}}
+function refresh(){render();if(!$('#fan').hidden)renderFan()}
+function open(id){const s=byId(id);s.at=Date.now();s.live=true;toast(`Switched to "${s.t}". It is now your most recent.`);closeFan();render()}
+
+/* close + mute, wherever a sheet shows */
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;e.stopPropagation();e.preventDefault();
+  const s=byId(b.dataset.id);if(!s)return;
+  if(b.dataset.act==='mute'){s.muted=!s.muted;toast(`${s.muted?'Muted':'Unmuted'} "${s.t}".`);refresh();return}
+  const snap={S:structuredClone(S),stacks:structuredClone(stacks)};
+  pullFromStack(s);S.splice(S.indexOf(s),1);cleanStacks();refresh();
+  toast(`Closed "${s.t}".`,()=>{S.splice(0,S.length,...snap.S);stacks=snap.stacks;refresh()});
+},true);
+
+/* stack view */
+function openFan(k){fanK=k;$('#fan').hidden=false;renderFan(true)}
+function renderFan(first){
+  const st=stacks[fanK];if(!st){closeFan();return}
+  const f=$('#fan'),sx=first?0:($('#strip')?.scrollLeft||0),items=st.order.map(byId);
+  f.innerHTML=`<div class="fanhead"><input class="fname" id="fname" value="${esc(st.name)}" maxlength="40" aria-label="Stack name"><small>${items.length} sheets · drag to reorder · click a sheet to open it</small></div><div class="strip" id="strip">${items.map((s,i)=>`<div class="fitem" draggable="true" data-id="${s.id}">${sheet(s)}<div class="frow"><span>${i===0?'Top':i+1}</span><button class="btn" data-pull="${s.id}">Pull out of stack</button></div></div>`).join('')}</div><div class="fanbar"><button class="btn" id="prev">← Previous</button><button class="btn" id="next">Next →</button><button class="btn" id="close" style="margin-left:auto">Done</button></div>`;
+  const strip=$('#strip'),step=d=>strip.scrollBy({left:d*strip.clientWidth*.6,behavior:'smooth'});strip.scrollLeft=sx;
+  $('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);$('#close').onclick=closeFan;
+  const fn=$('#fname');fn.onchange=()=>{rename(fanK,fn.value);render()};fn.onkeydown=e=>{if(e.key==='Enter')fn.blur()};
+  f.onclick=e=>{
+    const p=e.target.closest('[data-pull]');
+    if(p){const s=byId(p.dataset.pull),x=st.x,y=st.y;pullFromStack(s);s.x=x+210+rnd()*40;s.y=y+30+rnd()*40;s.r=(rnd()-.5)*6;cleanStacks();toast(`Pulled "${s.t}" onto the desk.`);refresh();return}
+    const sh=e.target.closest('.sheet');if(sh)open(+sh.dataset.id);
+  };
+  let dragId=null;const clear=()=>strip.querySelectorAll('.before,.after').forEach(x=>x.classList.remove('before','after'));
+  strip.ondragstart=e=>{const it=e.target.closest('.fitem');if(!it)return;dragId=+it.dataset.id;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(dragId));requestAnimationFrame(()=>it.classList.add('lift'))};
+  strip.ondragover=e=>{const it=e.target.closest('.fitem');if(!it||dragId==null||+it.dataset.id===dragId)return;e.preventDefault();const r=it.getBoundingClientRect(),after=e.clientX>r.left+r.width/2;clear();it.classList.add(after?'after':'before')};
+  strip.ondrop=e=>{const it=e.target.closest('.fitem');if(!it||dragId==null)return;e.preventDefault();const after=it.classList.contains('after'),o=st.order.filter(id=>id!==dragId);o.splice(o.indexOf(+it.dataset.id)+(after?1:0),0,dragId);st.order=o;dragId=null;refresh()};
+  strip.ondragend=()=>{dragId=null;clear();strip.querySelectorAll('.lift').forEach(x=>x.classList.remove('lift'))};
+}
+function closeFan(){$('#fan').hidden=true;fanK=null}
+document.addEventListener('keydown',e=>{
+  if(e.target.matches('input'))return;
+  if(!$('#fan').hidden){if(e.key==='Escape')closeFan();if(e.key==='ArrowRight')$('#next').click();if(e.key==='ArrowLeft')$('#prev').click();return}
+  if(mode==='grid'&&(e.key==='ArrowRight'||e.key==='ArrowLeft'))$(e.key==='ArrowRight'?'#gnext':'#gprev').click();
+});
+view.addEventListener('click',e=>{
+  const l=e.target.closest('[data-lab]');if(l){startRename(l.dataset.lab);return}
+  if(mode!=='grid'||e.target.closest('input,.rs'))return;const sh=e.target.closest('.sheet');if(sh)open(+sh.dataset.id);
+});
+
+/* scroll over a stack flips which sheet is on top */
+let acc=0;
+view.addEventListener('wheel',e=>{
+  if(mode!=='desk')return;const p=e.target.closest('.pile');if(!p||e.target.closest('input'))return;e.preventDefault();
+  acc+=e.deltaY;if(Math.abs(acc)<40)return;const o=stacks[p.dataset.pile].order;
+  if(acc>0)o.push(o.shift());else o.unshift(o.pop());acc=0;render();
+},{passive:false});
+
+/* dragging: plain drag grabs one sheet (top of a stack), shift+drag grabs the stack */
+let drag=null;
+view.addEventListener('pointerdown',e=>{
+  if(mode!=='desk'||e.button>0||e.target.closest('.acts,.lab,input'))return;
+  const hit=e.target.closest('#desk>.sheet,#desk>.pile');if(!hit)return;
+  const pile=hit.dataset.pile,whole=pile&&e.shiftKey;
+  const el=pile&&!whole?hit.querySelector('.sheet:last-of-type'):hit,r=el.getBoundingClientRect();
+  drag={hit,el,pile,whole,id:pile&&!whole?stacks[pile].order[0]:+hit.dataset.id,dx:e.clientX-r.left,dy:e.clientY-r.top,x0:e.clientX,y0:e.clientY,moved:false};
+  $('#desk').setPointerCapture(e.pointerId);e.preventDefault();
+});
+view.addEventListener('pointermove',e=>{
+  if(!drag)return;if(!drag.moved&&Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)<5)return;
+  const desk=$('#desk'),d=desk.getBoundingClientRect(),el=drag.el;
+  if(!drag.moved){drag.moved=true;if(drag.pile&&!drag.whole){desk.appendChild(el);el.style.transform=`rotate(${(rnd()-.5)*6}deg)`}el.classList.add('dragging')}
+  el.style.left=(e.clientX-drag.dx-d.left)+'px';el.style.top=(e.clientY-drag.dy-d.top)+'px';
+  document.querySelectorAll('.target').forEach(t=>t.classList.remove('target'));
+  const t=dropTarget(e);if(t)t.classList.add('target');
+});
+/* target = whatever the dragged sheet overlaps most (at least 25% of it), else whatever is under the pointer */
+function dropTarget(e,g=drag){
+  const ok=t=>t&&t!==g.el&&!(g.whole&&t===g.hit),a=g.el.getBoundingClientRect();let best=null,bestA=0;
+  document.querySelectorAll('#desk>.sheet,#desk>.pile').forEach(c=>{if(!ok(c))return;const r=c.getBoundingClientRect(),w=Math.min(a.right,r.right)-Math.max(a.left,r.left),h=Math.min(a.bottom,r.bottom)-Math.max(a.top,r.top);if(w>0&&h>0&&w*h>bestA){bestA=w*h;best=c}});
+  if(bestA>a.width*a.height*.25)return best;
+  const u=document.elementFromPoint(e.clientX,e.clientY),t=u&&u.closest('#desk>.sheet,#desk>.pile');return ok(t)?t:null;
+}
+view.addEventListener('pointerup',e=>{
+  if(!drag)return;const g=drag;drag=null;
+  if(!g.moved){if(g.pile)openFan(g.pile);else open(g.id);return}
+  document.querySelectorAll('.target').forEach(t=>t.classList.remove('target'));
+  const t=dropTarget(e,g),x=parseFloat(g.el.style.left),y=parseFloat(g.el.style.top);
+  if(g.whole){const st=stacks[g.pile];
+    if(t&&t.dataset.pile&&t.dataset.pile!==g.pile){const to=stacks[t.dataset.pile];to.order=[...st.order,...to.order]; // the stack you're holding lands on top
+st.order.forEach(id=>byId(id).st=t.dataset.pile);delete stacks[g.pile]}
+    else if(t&&!t.dataset.pile){const s=byId(t.dataset.id);s.st=g.pile;st.order.push(s.id);st.x=x;st.y=y}
+    else{st.x=x;st.y=y}
+  }else{const s=byId(g.id);pullFromStack(s);
+    if(t&&t.dataset.pile){s.st=t.dataset.pile;stacks[s.st].order.unshift(s.id)}
+    else if(t){const o=byId(t.dataset.id),k='s'+Date.now();stacks[k]={name:'New stack',order:[s.id,o.id],x:o.x,y:o.y};s.st=o.st=k;pendingRename=k}
+    else{s.x=x;s.y=y;s.r=(rnd()-.5)*6}
+  }
+  cleanStacks();render();
+});
+view.addEventListener('pointercancel',()=>{drag=null;render()});
+
+tidy();render();
+}
+</script>
+</body>
+</html>

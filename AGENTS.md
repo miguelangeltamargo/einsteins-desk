@@ -1,0 +1,3 @@
+# Agent instructions
+
+All project rules and context for AI coding agents live in [CLAUDE.md](CLAUDE.md). Read it first.
