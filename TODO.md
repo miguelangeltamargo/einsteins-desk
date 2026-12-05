@@ -18,7 +18,8 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
 - [x] Grid: big stacks spread as wide as the screen by default; small ones use 2 rows
 - [x] Grid keeps its scroll position when you close a sheet
 - [x] Focus mat stays full (setting); sleeping keeps sheets on the mat; right-click a tab → Sleep tab / Take off focus mat; Alt+Shift+Z sleeps the current tab
-- [x] Pinned / Zen Essential tabs get their own box (or are hidden, in settings)
+- [x] Essentials, Pinned and normal tabs each get their own section (☆ marks a site as Essential, since Zen doesn't tell extensions)
+- [x] Sleeping a mat tab (button, right-click, Alt+Shift+Z, Sleep all) sends it to the desk and the next tab fills in
 
 ## Now: testing
 - [ ] **Zen:** load it, browse normally for a day, fix what feels off
@@ -29,7 +30,8 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
 ## Next
 - [ ] Stacks survive a browser restart (tab ids change on restart; match by URL)
 - [ ] Focus mat: confirm it plays well with Zen workspaces and pinned/essential tabs
-- [ ] **Blank empty tab in Zen's tab list** (maybe from tab hiding). Needs a screenshot and a test with "Tab bar shows only the mat" off.
+- [ ] **Blank empty tab in Zen's tab list:** likely a Zen folder or split view whose tabs we hid (the group box stays). Fixed by leaving grouped tabs alone; confirm in Zen.
+- [ ] Sleep button on Zen's tab itself: extensions can't touch the tab bar. Possible later as an optional Zen mod (Sine / userChrome.js) that calls the extension.
 - [ ] Icons, then signing/publishing for each store
 - [ ] **Local stats (opt-in, nothing leaves the machine).** A "Stats" section in Settings with export (JSON) and delete.
   - Performance: picture save time and size, total storage, desk load time with N tabs

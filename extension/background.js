@@ -115,7 +115,10 @@ async function backfill() {
 // that were visible and only show tabs *we* hid, so Zen workspaces are never touched.
 const canHide = typeof api.tabs.hide === 'function';
 const deskUrl = () => api.runtime.getURL('desk.html');
-const matEligible = (t) => t && !t.pinned && t.url !== deskUrl();
+// Tabs inside a Zen folder or split view are left alone: hiding them leaves an empty box
+// (the group container) in Zen's tab bar.
+const grouped = (t) => t.groupId != null && t.groupId !== -1;
+const matEligible = (t) => t && !t.pinned && !grouped(t) && t.url !== deskUrl();
 let matQ = Promise.resolve();
 
 function matUpdate(change) {
@@ -169,14 +172,16 @@ async function applyHide(mat, tabs, cfg) {
   await api.storage.local.set({ peekHidden: [...ours] });
 }
 
-// Sleep everything on the mat except the tab you're on. They stay on the mat (asleep),
-// so the mat stays full; clicking one wakes it.
+// Sleep everything on the mat except the tab you're on. Sleeping sends a tab back to the
+// desk, and the next most recent tabs take their places (if "keep the mat full" is on).
 async function sleepMat() {
   if (!api.tabs.discard) return;
   const { mat = [] } = await api.storage.local.get('mat');
   const tabs = await api.tabs.query({});
   const active = new Set(tabs.filter((t) => t.active).map((t) => t.id));
-  for (const id of mat) if (!active.has(id)) await api.tabs.discard(id).catch(() => {});
+  const slept = mat.filter((id) => !active.has(id));
+  for (const id of slept) { await markOut(id); await api.tabs.discard(id).catch(() => {}); }
+  await matUpdate((m) => m.filter((id) => !slept.includes(id)));
 }
 
 // Sleep one tab. If it's the tab you're on, jump to the next tab on the mat first
@@ -190,9 +195,12 @@ async function sleepTab(tab) {
     const nextId = mat.find((id) => id !== tab.id && ids.has(id))
       ?? tabs.filter((t) => t.id !== tab.id && !t.hidden).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0]?.id;
     if (nextId == null) return;
+    await markOut(tab.id); // before switching, so onActivated's refill doesn't pick it
     await api.tabs.update(nextId, { active: true });
   }
+  await markOut(tab.id);
   await api.tabs.discard(tab.id).catch(() => {});
+  await matUpdate((m) => m.filter((id) => id !== tab.id)); // back to the desk; the next tab fills in
 }
 
 // Right-click a tab in the tab bar → "Sleep tab" (Firefox/Zen; Chrome has no tab context menu).
@@ -242,4 +250,5 @@ api.runtime.onMessage.addListener((msg) => {
   if (msg?.type === 'mat-add') matUpdate((m) => [...[].concat(msg.ids).reverse().reduce((acc, id) => [id, ...acc.filter((x) => x !== id)], m)]);
   if (msg?.type === 'mat-remove') markOut(msg.id).then(() => matUpdate((m) => m.filter((id) => id !== msg.id)));
   if (msg?.type === 'mat-sleep') sleepMat();
+  if (msg?.type === 'sleep-tab') api.tabs.get(msg.id).then(sleepTab).catch(() => {});
 });
