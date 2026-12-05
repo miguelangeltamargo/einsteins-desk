@@ -10,10 +10,12 @@ const IC = {
   muted: '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>',
   zz: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" fill="currentColor"/></svg>',
+  mat: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 9v6M9 12h6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  onmat: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5" fill="currentColor"/><path d="M8.5 12.2l2.3 2.3 4.7-4.8" stroke="#141714" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
 let S = [], stacks = {}, looseCols = null, mode = 'desk', deskH = 560, fanK = null, pendingRename = null, selfId = null;
-let drag = null, needSync = false, seed = 7;
+let drag = null, needSync = false, seed = 7, matIds = [], q = '';
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const byId = (id) => S.find((s) => s.id == id);
 const urls = new Map(); // tabId -> { at, url } object URLs for bite images
@@ -31,11 +33,13 @@ function applyLook() {
 // ---------- data ----------
 async function sync(initial) {
   if (drag) { needSync = true; return; }
-  const [tabs, bites, saved, cur] = await Promise.all([
+  const [tabs, bites, saved, cur, m] = await Promise.all([
     api.tabs.query({}), allBites().catch(() => []),
     initial ? api.storage.local.get('desk') : null,
     initial ? api.tabs.getCurrent() : null,
+    api.storage.local.get('mat'),
   ]);
+  matIds = m?.mat || [];
   let savedPos = {};
   if (initial) {
     selfId = cur?.id;
@@ -58,7 +62,7 @@ async function sync(initial) {
     return {
       id: t.id, win: t.windowId, t: t.title || t.url || 'Untitled', d, url: t.url, fav: t.favIconUrl,
       at: t.lastAccessed || Date.now() - i * 1000, audio: !!t.audible, muted: !!t.mutedInfo?.muted,
-      live: !t.discarded, active: t.active, img, c: colorFor(d), st: null,
+      live: !t.discarded, active: t.active, img, c: colorFor(d), st: null, hidden: !!t.hidden,
       x: p?.x ?? sp?.x, y: p?.y ?? sp?.y, r: p?.r ?? sp?.r ?? (rnd() - 0.5) * 6,
     };
   });
@@ -69,7 +73,7 @@ async function sync(initial) {
   }
   cleanStacks();
   placeNew();
-  $('#count').textContent = `${S.length} sheets open · ${S.filter((s) => s.live).length} loaded`;
+  $('#count').textContent = `${S.length} sheets · ${S.filter((s) => s.live).length} loaded`;
   render();
   if (!$('#fan').hidden) renderFan();
   if (initial) save();
@@ -141,21 +145,26 @@ const fav = (s) => (s.fav && /^(https?:|data:)/.test(s.fav) ? `<img class="fav" 
 const face = (s) => s.img
   ? `<img class="shot" src="${s.img}" alt="" decoding="async" draggable="false">`
   : `<div class="bar" style="background:${s.c}">${fav(s)}${esc(s.d)}</div><div class="in"><p class="h">${esc(s.t)}</p><p class="nopic">${s.live ? 'Visit this tab once to save its top.' : 'Asleep. Its picture appears after you visit it.'}</p></div>`;
-const acts = (s) => `<div class="acts">${s.audio || s.muted ? `<button class="act snd ${s.muted ? 'off' : ''}" data-act="mute" data-id="${s.id}" aria-label="${s.muted ? 'Unmute' : 'Mute'} ${esc(s.t)}" title="${s.muted ? 'Unmute' : 'Mute'}">${s.muted ? IC.muted : IC.snd}</button>` : ''}${canSleep && s.live && !s.active ? `<button class="act zz" data-act="sleep" data-id="${s.id}" aria-label="Put ${esc(s.t)} to sleep" title="Sleep (frees its memory)">${IC.zz}</button>` : ''}<button class="act x" data-act="close" data-id="${s.id}" aria-label="Close ${esc(s.t)}" title="Close tab">${IC.x}</button></div>`;
-const sheet = (s, extra = '') => `<div class="sheet ${isFresh(s) ? 'fresh' : ''} ${s.active ? 'active' : ''}" data-id="${s.id}" ${extra}><div class="pg">${face(s)}</div><div class="cap">${s.live ? '<i class="dot" title="Loaded"></i>' : ''}${esc(s.t)} <small>· ${esc(s.d)} · ${ago(s)}</small></div>${acts(s)}</div>`;
+const onMat = (s) => matIds.includes(s.id);
+const hit = (s) => !q || `${s.t} ${s.d} ${s.url}`.toLowerCase().includes(q);
+const matBtn = (s) => `<button class="act mt ${onMat(s) ? 'on' : ''}" data-act="mat" data-id="${s.id}" aria-label="${onMat(s) ? 'Take off' : 'Put on'} the focus mat" title="${onMat(s) ? 'On your focus mat (click to take off)' : 'Put on focus mat'}">${onMat(s) ? IC.onmat : IC.mat}</button>`;
+const acts = (s) => `<div class="acts">${matBtn(s)}${s.audio || s.muted ? `<button class="act snd ${s.muted ? 'off' : ''}" data-act="mute" data-id="${s.id}" aria-label="${s.muted ? 'Unmute' : 'Mute'} ${esc(s.t)}" title="${s.muted ? 'Unmute' : 'Mute'}">${s.muted ? IC.muted : IC.snd}</button>` : ''}${canSleep && s.live && !s.active ? `<button class="act zz" data-act="sleep" data-id="${s.id}" aria-label="Put ${esc(s.t)} to sleep" title="Sleep (frees its memory)">${IC.zz}</button>` : ''}<button class="act x" data-act="close" data-id="${s.id}" aria-label="Close ${esc(s.t)}" title="Close tab">${IC.x}</button></div>`;
+const sheet = (s, extra = '') => `<div class="sheet ${isFresh(s) ? 'fresh' : ''} ${s.active ? 'active' : ''} ${hit(s) ? '' : 'miss'}" data-id="${s.id}" ${extra}><div class="pg">${face(s)}</div><div class="cap">${s.live ? '<i class="dot" title="Loaded"></i>' : ''}${esc(s.t)} <small>· ${esc(s.d)} · ${ago(s)}</small></div>${acts(s)}</div>`;
 const byRecent = () => [...S].sort((a, b) => b.at - a.at);
 
 // ---------- render ----------
 function render() {
   document.querySelectorAll('.modes button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.m === mode));
   mode === 'desk' ? renderDesk() : renderGrid();
+  renderMat();
   if (pendingRename && mode === 'desk') { const k = pendingRename; pendingRename = null; startRename(k); }
 }
 function renderDesk() {
   tools.innerHTML = `<button class="btn" id="spread">Spread out</button><button class="btn" id="bysite">Group by site</button><span class="help">Drop a sheet on another to stack · scroll a stack to flip · <kbd>Shift</kbd>+drag moves a stack</span>`;
   const piles = Object.entries(stacks).map(([k, st]) => {
     const items = st.order.map(byId), shown = items.slice(0, 4).reverse(), n = shown.length;
-    return `<div class="pile" data-pile="${esc(k)}" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${(i - n + 1) * 2.5}deg)"`)).join('')}<span class="lab" data-lab="${esc(k)}" title="Click to rename">${esc(st.name)} <small>· ${items.length}</small></span></div>`;
+    const found = q ? items.filter(hit).length : 0;
+    return `<div class="pile ${q && !found ? 'miss' : ''}" data-pile="${esc(k)}" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${(i - n + 1) * 2.5}deg)"`)).join('')}<span class="lab" data-lab="${esc(k)}" title="Click to rename">${esc(st.name)} <small>· ${found ? found + ' found of ' : ''}${items.length}</small></span></div>`;
   }).join('');
   const loose = S.filter((s) => !s.st).map((s) => sheet(s, `style="left:${s.x}px;top:${s.y}px;transform:rotate(${s.r}deg)"`)).join('');
   const maxY = Math.max(0, ...S.filter((s) => !s.st).map((s) => s.y), ...Object.values(stacks).map((s) => s.y));
@@ -176,17 +185,22 @@ function startRename(k) {
 }
 
 // grid
-const gcols = (key, n) => Math.max(1, Math.min(n, (key === '_loose' ? looseCols : stacks[key]?.cols) || Math.ceil(n / 2)));
+// Default shape: 2 rows for small stacks; big stacks spread as wide as the screen allows.
+function fitCols() {
+  const cw = small() ? 160 : 199, gutter = Math.max(innerWidth * 0.05, 16);
+  return Math.max(2, Math.floor((innerWidth - gutter * 2 - 44 + 22) / (cw + 22)));
+}
+const gcols = (key, n) => Math.max(1, Math.min(n, (key === '_loose' ? looseCols : stacks[key]?.cols) || Math.min(Math.ceil(n / 2), fitCols())));
 function renderGrid() {
   tools.innerHTML = `<button class="btn" id="gprev">← Back</button><button class="btn" id="gnext">More →</button><span class="help">Newest stack first · drag a yellow handle to reshape · click a name to rename</span>`;
   const recent = (items) => Math.max(...items.map((s) => s.at));
-  const groups = [...Object.entries(stacks).map(([k, st]) => ({ key: k, name: st.name, items: st.order.map(byId) })), { key: '_loose', name: 'Loose sheets', items: byRecent().filter((s) => !s.st) }]
+  const groups = [...Object.entries(stacks).map(([k, st]) => ({ key: k, name: st.name, items: st.order.map(byId).filter(hit) })), { key: '_loose', name: 'Loose sheets', items: byRecent().filter((s) => !s.st && hit(s)) }]
     .filter((g) => g.items.length).sort((a, b) => recent(b.items) - recent(a.items));
   const sx = $('#hs')?.scrollLeft || 0;
   view.innerHTML = `<div class="hs" id="hs">${groups.map((g) => {
     const n = g.items.length, c = gcols(g.key, n);
     return `<section class="grp" data-g="${esc(g.key)}"><div class="ghead">${g.key === '_loose' ? '<h2>Loose sheets</h2>' : `<input class="gname" data-rn="${esc(g.key)}" value="${esc(g.name)}" maxlength="40" aria-label="Stack name">`}<small class="shape">${n} sheets · ${c} × ${Math.ceil(n / c)}</small></div><div class="gbody"><div class="gr" style="grid-template-columns:repeat(${c},var(--cw))">${g.items.map((s) => sheet(s)).join('')}</div></div><div class="rs" data-rs="${esc(g.key)}" title="Drag to change how many columns this stack uses"></div></section>`;
-  }).join('')}</div>`;
+  }).join('') || `<p class="nores">No sheets match "${esc(q)}".</p>`}</div>`;
   const hs = $('#hs'); hs.scrollLeft = sx;
   const step = (d) => hs.scrollBy({ left: d * hs.clientWidth * 0.7, behavior: 'smooth' });
   $('#gprev').onclick = () => step(-1); $('#gnext').onclick = () => step(1);
@@ -200,6 +214,7 @@ function renderGrid() {
   hs.addEventListener('pointerdown', (e) => {
     const h = e.target.closest('.rs'); if (!h) return; e.preventDefault();
     const key = h.dataset.rs, grp = h.closest('.grp'), body = grp.querySelector('.gbody'), gr = grp.querySelector('.gr'), shape = grp.querySelector('.shape'), n = gr.children.length;
+    if (!gr.children.length) return;
     const colW = gr.children[0].offsetWidth + 22, c0 = gcols(key, n), x0 = e.clientX, w0 = body.getBoundingClientRect().width;
     let c = c0;
     const fit = (c) => c * colW - 22 + 14;
@@ -268,9 +283,10 @@ async function renderSettings() {
     <h3>Clicking a sheet</h3>
     ${rad('clickAction', 'open', 'Goes straight to the tab')}
     ${rad('clickAction', 'preview', 'Shows a big preview first', 'With a "Go to tab" button')}
-    <h3>Tab bar</h3>
-    ${chk('peek', `Only keep my most recent tabs in the tab bar`, canHide ? 'The rest stay open on the desk. Pinned tabs always stay.' : 'Needs Firefox or Zen. Chrome and Safari don\'t let extensions hide tabs.', !canHide)}
-    <label class="${canHide ? '' : 'off'}"><span style="margin-left:28px">How many: <input type="number" min="3" max="30" data-k="peekCount" value="${cfg.peekCount}" ${canHide ? '' : 'disabled'}></span></label>
+    <h3>Focus mat</h3>
+    <label><span>Sheets on the mat: <input type="number" min="3" max="30" data-k="peekCount" value="${cfg.peekCount}"></span></label>
+    ${chk('peek', 'Tab bar shows only the sheets on my focus mat', canHide ? 'Everything else stays open on the desk. Pinned tabs always stay.' : 'Needs Firefox or Zen. Chrome and Safari don\'t let extensions hide tabs.', !canHide)}
+    <p class="stat">Alt+Shift+S puts everything on the mat to sleep (except the tab you're on).</p>
     <h3>Memory</h3>
     ${rad('mode', 'lean', 'Lean', 'Saves only the top of each page, about 10–20 KB per tab.')}
     ${rad('mode', 'full', 'Full <span class="tag">Coming soon</span>', 'Scrollable sheets for your 50 most recent tabs, AI summaries. Uses more memory.', true)}
@@ -300,6 +316,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   e.stopPropagation(); e.preventDefault();
   const s = byId(b.dataset.id); if (!s) return;
+  if (b.dataset.act === 'mat') { matSend(onMat(s) ? { type: 'mat-remove', id: s.id } : { type: 'mat-add', ids: [s.id] }); toast(onMat(s) ? `Took "${s.t}" off the focus mat.` : `Put "${s.t}" on the focus mat.`); return; }
   if (b.dataset.act === 'mute') { api.tabs.update(s.id, { muted: !s.muted }); toast(`${s.muted ? 'Unmuted' : 'Muted'} "${s.t}".`); return; }
   if (b.dataset.act === 'sleep') { api.tabs.discard(s.id).then(() => toast(`"${s.t}" is asleep and uses almost no memory now.`)).catch(() => toast('This tab can\'t sleep right now.')); return; }
   const { url, win } = s;
@@ -368,10 +385,12 @@ view.addEventListener('pointermove', (e) => {
   if (!drag) return;
   if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5) return;
   const desk = $('#desk'), d = desk.getBoundingClientRect(), el = drag.el;
-  if (!drag.moved) { drag.moved = true; if (drag.pile && !drag.whole) { desk.appendChild(el); el.style.transform = `rotate(${(rnd() - 0.5) * 6}deg)`; } el.classList.add('dragging'); }
+  if (!drag.moved) { drag.moved = true; document.body.classList.add('drag'); if (drag.pile && !drag.whole) { desk.appendChild(el); el.style.transform = `rotate(${(rnd() - 0.5) * 6}deg)`; } el.classList.add('dragging'); }
   el.style.left = e.clientX - drag.dx - d.left + 'px'; el.style.top = e.clientY - drag.dy - d.top + 'px';
   document.querySelectorAll('.target').forEach((t) => t.classList.remove('target'));
-  const t = dropTarget(e); if (t) t.classList.add('target');
+  const overMat = overMatAt(e.clientX, e.clientY);
+  $('#mat').classList.toggle('drop', overMat);
+  const t = overMat ? null : dropTarget(e); if (t) t.classList.add('target');
 });
 // target = whatever the dragged sheet overlaps most (at least 25% of it), else whatever is under the pointer
 function dropTarget(e, g = drag) {
@@ -389,8 +408,15 @@ function dropTarget(e, g = drag) {
 view.addEventListener('pointerup', (e) => {
   if (!drag) return;
   const g = drag; drag = null;
+  document.body.classList.remove('drag'); $('#mat').classList.remove('drop');
   if (!g.moved) { if (g.pile) openFan(g.pile); else open(g.id); if (needSync) { needSync = false; syncSoon(); } return; }
   document.querySelectorAll('.target').forEach((t) => t.classList.remove('target'));
+  if (overMatAt(e.clientX, e.clientY)) { // dropped on the focus mat: put it (or the whole stack) on the mat, leave the desk as it was
+    $('#mat').classList.remove('drop');
+    const ids = g.whole ? stacks[g.pile].order : [g.id];
+    matSend({ type: 'mat-add', ids }); toast(ids.length > 1 ? `Put ${Math.min(ids.length, cfg.peekCount)} sheets on the focus mat.` : `Put "${byId(ids[0]).t}" on the focus mat.`);
+    render(); if (needSync) { needSync = false; syncSoon(); } return;
+  }
   const t = dropTarget(e, g), x = parseFloat(g.el.style.left), y = parseFloat(g.el.style.top);
   if (g.whole) {
     const st = stacks[g.pile];
@@ -406,14 +432,58 @@ view.addEventListener('pointerup', (e) => {
   cleanStacks(); save(); render();
   if (needSync) { needSync = false; syncSoon(); }
 });
-view.addEventListener('pointercancel', () => { drag = null; render(); });
+view.addEventListener('pointercancel', () => { drag = null; document.body.classList.remove('drag'); render(); });
 
 // keep in step with the browser
 for (const ev of ['onCreated', 'onRemoved', 'onActivated', 'onMoved', 'onAttached', 'onDetached']) api.tabs[ev]?.addListener(syncSoon);
 api.tabs.onUpdated.addListener((id, ch) => { if (ch.title || ch.status === 'complete' || 'audible' in ch || ch.mutedInfo || 'discarded' in ch || ch.favIconUrl) syncSoon(); });
 api.runtime.onMessage.addListener((m) => { if (m?.type === 'bite') syncSoon(); });
 
-api.storage.onChanged?.addListener((ch) => { if (ch.settings) { cfg = { ...DEFAULTS, ...ch.settings.newValue }; applyLook(); } });
+api.storage.onChanged?.addListener((ch) => {
+  if (ch.settings) { cfg = { ...DEFAULTS, ...ch.settings.newValue }; applyLook(); }
+  if (ch.mat && !drag) { matIds = ch.mat.newValue || []; render(); if (!$('#fan').hidden) renderFan(); }
+});
+
+// ---------- focus mat ----------
+const matSend = (msg) => api.runtime.sendMessage(msg).catch(() => {});
+const overMatAt = (x, y) => { const r = $('#mat').getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+function renderMat() {
+  const box = $('#mat'), items = matIds.map(byId).filter(Boolean);
+  box.innerHTML = `<button class="mathandle" id="mathandle" aria-expanded="${box.classList.contains('open')}"><b>Focus mat</b><span>${items.length}/${cfg.peekCount}</span></button>
+    <div class="matpanel"><div class="mathead"><h2>Focus mat <small>${items.length} of ${cfg.peekCount}</small></h2><button class="btn" id="matsleep" ${items.length ? '' : 'disabled'} title="Alt+Shift+S">Sleep all</button></div>
+    <p class="mathelp">${canHide && cfg.peek ? 'These are the tabs in your tab bar.' : 'Your working set.'} Drag a sheet here or press its mat button. Drag one out to take it off.</p>
+    <div class="matlist">${items.map((s) => `<div class="matitem" data-mid="${s.id}">${sheet(s)}</div>`).join('') || '<p class="mathelp">Empty. Drop sheets here.</p>'}</div></div>`;
+  $('#mathandle').onclick = () => { box.classList.toggle('open'); renderMat(); };
+  $('#matsleep').onclick = () => { matSend({ type: 'mat-sleep' }); toast('Put the focus mat to sleep. Those tabs now wait on the desk.'); };
+}
+// drag a sheet off the mat to take it off
+$('#mat').addEventListener('pointerdown', (e) => {
+  const it = e.target.closest('.matitem'); if (!it || e.target.closest('.acts') || e.button > 0) return;
+  const id = +it.dataset.mid, r = it.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top, x0 = e.clientX, y0 = e.clientY;
+  let ghost = null;
+  const move = (ev) => {
+    if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+    if (!ghost) { ghost = it.cloneNode(true); ghost.className = 'matghost'; document.body.appendChild(ghost); it.style.opacity = .3; }
+    ghost.style.left = ev.clientX - dx + 'px'; ghost.style.top = ev.clientY - dy + 'px';
+  };
+  const up = (ev) => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+    if (!ghost) { open(id); return; }
+    ghost.remove(); it.style.opacity = '';
+    if (!overMatAt(ev.clientX, ev.clientY)) { matSend({ type: 'mat-remove', id }); toast(`Took "${byId(id)?.t}" off the focus mat.`); }
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); e.preventDefault();
+});
+
+// ---------- search ----------
+function setQuery(v) { q = v.trim().toLowerCase(); render(); }
+$('#searchbtn').onclick = () => { $('#search').classList.add('open'); $('#q').focus(); };
+$('#q').oninput = (e) => setQuery(e.target.value);
+$('#q').onkeydown = (e) => {
+  if (e.key === 'Escape') { e.target.value = ''; setQuery(''); $('#search').classList.remove('open'); e.target.blur(); }
+  if (e.key === 'Enter') { const m = byRecent().find(hit); if (m) goTo(m.id); }
+};
+document.addEventListener('keydown', (e) => { if (e.key === '/' && !e.target.matches('input')) { e.preventDefault(); $('#searchbtn').click(); } });
 
 getSettings(api).then((s) => { cfg = s; applyLook(); })
   .then(() => sync(true))

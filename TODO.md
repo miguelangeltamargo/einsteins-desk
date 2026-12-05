@@ -13,7 +13,9 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
 - [x] Prototype: Option + scroll over a loaded sheet scrolls its page
 - [x] Extension v0.1 (one codebase for Zen/Firefox, Chrome, Safari) + Rust/WASM image core
 - [x] Settings panel; leaner header; title/help/footer can be hidden; click = go to tab or preview
-- [x] Peek (Zen/Firefox): tab bar shows only your 8 most recent tabs; the rest stay on the desk
+- [x] Focus mat (was "Peek"): the 8 sheets you're working with. Visiting a tab puts it on; add with a sheet's mat button or by dragging onto the mat; drag off to remove; "Sleep all" (Alt+Shift+S). On Zen/Firefox the tab bar shows only the mat.
+- [x] Search sheets by title or site (/ to open, Enter goes to the first match)
+- [x] Grid: big stacks spread as wide as the screen by default; small ones use 2 rows
 
 ## Now: testing
 - [ ] **Zen:** load it, browse normally for a day, fix what feels off
@@ -23,7 +25,7 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
 
 ## Next
 - [ ] Stacks survive a browser restart (tab ids change on restart; match by URL)
-- [ ] Peek: confirm it plays well with Zen workspaces and pinned/essential tabs
+- [ ] Focus mat: confirm it plays well with Zen workspaces and pinned/essential tabs
 - [ ] Icons, then signing/publishing for each store
 
 ## Bigger features
@@ -31,6 +33,7 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
 - [ ] **Option + scroll in the real extension** (part of full mode): capture more of the page for loaded tabs.
 - [ ] **Expand a sheet on the desk.** Drag a corner or press a button to make a sheet bigger and *live* right on the desk, so several sites can run side by side without split view. Research: most sites block being embedded (X-Frame-Options/CSP), so this may need header rules (declarativeNetRequest) or the browser's own split view.
 - [ ] **Low-memory "background" mode for a tab.** Not asleep: keeps basics running (e.g. music keeps playing) but uses less memory. Research what each browser allows (throttling, freezing, discarding all but audio).
+- [ ] **AI integration: see [docs/how-to-integrate-ai.md](docs/how-to-integrate-ai.md).** Build step 1 = focus prompt that gathers related sheets into a stack.
 - [ ] **AI summaries** (opt-in, part of full mode). A short summary per sheet and per stack ("what was I doing here?"). Could also produce a lighter text "render" of a sheet that needs less memory than an image. Decide: on-device model vs API, privacy, cost, memory.
 - [ ] **Memory deep dive (Rust).** Beyond sleeping tabs + tiny bites: cache format, decoding only what's on screen, how aggressively to sleep tabs.
 - [ ] **Appearance customization.** Desk colors, sheet style, and so on.
