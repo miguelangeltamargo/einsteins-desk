@@ -27,6 +27,13 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
 - [ ] Stacks survive a browser restart (tab ids change on restart; match by URL)
 - [ ] Focus mat: confirm it plays well with Zen workspaces and pinned/essential tabs
 - [ ] Icons, then signing/publishing for each store
+- [ ] **Local stats (opt-in, nothing leaves the machine).** A "Stats" section in Settings with export (JSON) and delete.
+  - Performance: picture save time and size, total storage, desk load time with N tabs
+  - Usage: mat adds, Sleep all, searches, stacks made, going to tabs from the desk vs. the tab bar
+  - AI (later): suggestions kept vs. removed, recaps opened, time from opening the desk to resuming work
+  - Errors: failed picture saves, failed model calls
+  - Feeds the 200-tab test and answers "did this help me learn, not just organize?"
+- [ ] **Remote reports (only if published).** Opt-in, anonymous errors and performance, sent to your own PC over Cloudflare rather than a third-party service. Declare data collection in the manifest (Mozilla) and the store privacy forms (Chrome, Safari).
 
 ## Bigger features
 - [ ] **Full mode vs lean mode (setting).** Lean = top bite only. Full = scrollable sheets, capped at the **50 most recent** tabs; the rest keep only their bite. Find the smallest format for the scrollable part (tiles loaded only while scrolling, lower quality further down).
