@@ -1,0 +1,420 @@
+// Einstein's Desk page: your real tabs as sheets. Ported from prototype/desk.html.
+import { allBites, clearBites } from './db.js';
+import { DEFAULTS, getSettings, saveSettings } from './settings.js';
+
+const api = globalThis.browser ?? globalThis.chrome;
+const $ = (q) => document.querySelector(q), view = $('#view'), tools = $('#tools');
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const IC = {
+  snd: '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
+  muted: '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>',
+  zz: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" fill="currentColor"/></svg>',
+};
+
+let S = [], stacks = {}, looseCols = null, mode = 'desk', deskH = 560, fanK = null, pendingRename = null, selfId = null;
+let drag = null, needSync = false, seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const byId = (id) => S.find((s) => s.id == id);
+const urls = new Map(); // tabId -> { at, url } object URLs for bite images
+const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, '') || u; } catch { return u || ''; } };
+const colorFor = (h) => { let x = 0; for (const ch of h) x = (x * 31 + ch.charCodeAt(0)) >>> 0; return `hsl(${x % 360} 42% 36%)`; };
+const canSleep = typeof api.tabs.discard === 'function';
+const canHide = typeof api.tabs.hide === 'function'; // Firefox / Zen only
+let cfg = { ...DEFAULTS };
+function applyLook() {
+  document.body.classList.toggle('no-title', !cfg.showTitle);
+  document.body.classList.toggle('no-help', !cfg.showHelp);
+  document.body.classList.toggle('footer', cfg.showFooter);
+}
+
+// ---------- data ----------
+async function sync(initial) {
+  if (drag) { needSync = true; return; }
+  const [tabs, bites, saved, cur] = await Promise.all([
+    api.tabs.query({}), allBites().catch(() => []),
+    initial ? api.storage.local.get('desk') : null,
+    initial ? api.tabs.getCurrent() : null,
+  ]);
+  let savedPos = {};
+  if (initial) {
+    selfId = cur?.id;
+    const d = saved?.desk || {};
+    stacks = d.stacks || {}; looseCols = d.looseCols ?? null; savedPos = d.pos || {};
+  }
+  const prev = new Map(S.map((s) => [s.id, s]));
+  const bmap = new Map(bites.map((b) => [b.tabId, b]));
+  for (const [id, u] of urls) if (!bmap.has(id)) { URL.revokeObjectURL(u.url); urls.delete(id); }
+  const deskUrl = api.runtime.getURL('');
+  S = tabs.filter((t) => t.id !== selfId && !(t.url || '').startsWith(deskUrl)).map((t, i) => {
+    const b = bmap.get(t.id);
+    let img = null;
+    if (b) {
+      let u = urls.get(t.id);
+      if (!u || u.at !== b.at) { if (u) URL.revokeObjectURL(u.url); u = { at: b.at, url: URL.createObjectURL(b.blob) }; urls.set(t.id, u); }
+      img = u.url;
+    }
+    const p = prev.get(t.id), sp = savedPos[t.id], d = host(t.url);
+    return {
+      id: t.id, win: t.windowId, t: t.title || t.url || 'Untitled', d, url: t.url, fav: t.favIconUrl,
+      at: t.lastAccessed || Date.now() - i * 1000, audio: !!t.audible, muted: !!t.mutedInfo?.muted,
+      live: !t.discarded, active: t.active, img, c: colorFor(d), st: null,
+      x: p?.x ?? sp?.x, y: p?.y ?? sp?.y, r: p?.r ?? sp?.r ?? (rnd() - 0.5) * 6,
+    };
+  });
+  const ids = new Set(S.map((s) => s.id));
+  for (const k in stacks) {
+    stacks[k].order = stacks[k].order.filter((id) => ids.has(id));
+    stacks[k].order.forEach((id) => (byId(id).st = k));
+  }
+  cleanStacks();
+  placeNew();
+  $('#count').textContent = `${S.length} sheets open · ${S.filter((s) => s.live).length} loaded`;
+  render();
+  if (!$('#fan').hidden) renderFan();
+  if (initial) save();
+}
+let syncT;
+const syncSoon = () => { clearTimeout(syncT); syncT = setTimeout(() => sync(false), 200); };
+
+let saveT;
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => api.storage.local.set({
+    desk: { stacks, looseCols, pos: Object.fromEntries(S.filter((s) => !s.st).map((s) => [s.id, { x: s.x, y: s.y, r: s.r }])) },
+  }), 250);
+}
+
+// ---------- layout ----------
+const small = () => matchMedia('(max-width:700px)').matches;
+function slots(n) {
+  const sw = small() ? 128 : 179, sh = small() ? 96 : 134, cw = sw + (small() ? 20 : 34), ch = sh + (small() ? 50 : 62);
+  const W = Math.max(view.clientWidth, 320), cols = Math.max(1, Math.floor((W - 24) / cw)), pad = Math.max(16, (W - cols * cw) / 2 + 8);
+  deskH = Math.max(560, Math.ceil(n / cols) * ch + 40);
+  return Array.from({ length: n }, (_, i) => [pad + (i % cols) * cw + (rnd() - 0.5) * 8, 24 + Math.floor(i / cols) * ch + (rnd() - 0.5) * 8]);
+}
+function placeNew() { // give new tabs a free spot without moving anything the user placed
+  const missing = S.filter((s) => !s.st && s.x == null);
+  const items = [...Object.values(stacks), ...S.filter((s) => !s.st && s.x != null)];
+  const sl = slots(items.length + missing.length);
+  let i = 0;
+  for (const m of missing) {
+    while (i < sl.length && items.some((it) => Math.abs(it.x - sl[i][0]) < 90 && Math.abs(it.y - sl[i][1]) < 70)) i++;
+    const p = sl[i++] || [20 + rnd() * 200, deskH - 180];
+    m.x = p[0]; m.y = p[1]; items.push(m);
+  }
+  if (Object.values(stacks).some((st) => st.x == null)) {
+    const sp = slots(Object.keys(stacks).length);
+    Object.values(stacks).forEach((st, j) => { if (st.x == null) [st.x, st.y] = sp[j]; });
+  }
+}
+function layoutAll() {
+  const items = [...Object.keys(stacks).map((pk) => ({ pk })), ...S.filter((s) => !s.st).sort((a, b) => b.at - a.at)];
+  slots(items.length).forEach((p, i) => { const it = items[i]; if (it.pk) { stacks[it.pk].x = p[0]; stacks[it.pk].y = p[1]; } else { it.x = p[0]; it.y = p[1]; it.r = (rnd() - 0.5) * 6; } });
+}
+function spread() { stacks = {}; S.forEach((s) => (s.st = null)); layoutAll(); save(); }
+function groupBySite() {
+  stacks = {};
+  const by = {};
+  S.forEach((s) => { s.st = null; (by[s.d] ??= []).push(s); });
+  Object.entries(by).filter(([, a]) => a.length > 1).forEach(([d, a]) => {
+    const k = 'site:' + d;
+    stacks[k] = { name: d, order: a.sort((x, y) => y.at - x.at).map((s) => s.id) };
+    a.forEach((s) => (s.st = k));
+  });
+  layoutAll(); save();
+}
+function pullFromStack(s) { if (!s.st) return; const st = stacks[s.st]; st.order = st.order.filter((id) => id !== s.id); s.st = null; }
+function cleanStacks() {
+  for (const k in stacks) {
+    const st = stacks[k];
+    if (st.order.length === 1) { const s = byId(st.order[0]); s.st = null; s.x = st.x; s.y = st.y; s.r = (rnd() - 0.5) * 6; }
+    if (st.order.length < 2) delete stacks[k];
+  }
+}
+function rename(k, v) { v = v.trim(); if (v && stacks[k]) { stacks[k].name = v.slice(0, 40); save(); } }
+
+// ---------- sheets ----------
+const ago = (s) => { const m = Math.round((Date.now() - s.at) / 60000); return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + 'd ago'; };
+const isFresh = (s) => Date.now() - s.at < 10 * 60000;
+const fav = (s) => (s.fav && /^(https?:|data:)/.test(s.fav) ? `<img class="fav" src="${esc(s.fav)}" alt="">` : '<i></i>');
+const face = (s) => s.img
+  ? `<img class="shot" src="${s.img}" alt="" decoding="async" draggable="false">`
+  : `<div class="bar" style="background:${s.c}">${fav(s)}${esc(s.d)}</div><div class="in"><p class="h">${esc(s.t)}</p><p class="nopic">${s.live ? 'Visit this tab once to save its top.' : 'Asleep. Its picture appears after you visit it.'}</p></div>`;
+const acts = (s) => `<div class="acts">${s.audio || s.muted ? `<button class="act snd ${s.muted ? 'off' : ''}" data-act="mute" data-id="${s.id}" aria-label="${s.muted ? 'Unmute' : 'Mute'} ${esc(s.t)}" title="${s.muted ? 'Unmute' : 'Mute'}">${s.muted ? IC.muted : IC.snd}</button>` : ''}${canSleep && s.live && !s.active ? `<button class="act zz" data-act="sleep" data-id="${s.id}" aria-label="Put ${esc(s.t)} to sleep" title="Sleep (frees its memory)">${IC.zz}</button>` : ''}<button class="act x" data-act="close" data-id="${s.id}" aria-label="Close ${esc(s.t)}" title="Close tab">${IC.x}</button></div>`;
+const sheet = (s, extra = '') => `<div class="sheet ${isFresh(s) ? 'fresh' : ''} ${s.active ? 'active' : ''}" data-id="${s.id}" ${extra}><div class="pg">${face(s)}</div><div class="cap">${s.live ? '<i class="dot" title="Loaded"></i>' : ''}${esc(s.t)} <small>· ${esc(s.d)} · ${ago(s)}</small></div>${acts(s)}</div>`;
+const byRecent = () => [...S].sort((a, b) => b.at - a.at);
+
+// ---------- render ----------
+function render() {
+  document.querySelectorAll('.modes button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.m === mode));
+  mode === 'desk' ? renderDesk() : renderGrid();
+  if (pendingRename && mode === 'desk') { const k = pendingRename; pendingRename = null; startRename(k); }
+}
+function renderDesk() {
+  tools.innerHTML = `<button class="btn" id="spread">Spread out</button><button class="btn" id="bysite">Group by site</button><span class="help">Drop a sheet on another to stack · scroll a stack to flip · <kbd>Shift</kbd>+drag moves a stack</span>`;
+  const piles = Object.entries(stacks).map(([k, st]) => {
+    const items = st.order.map(byId), shown = items.slice(0, 4).reverse(), n = shown.length;
+    return `<div class="pile" data-pile="${esc(k)}" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${(i - n + 1) * 2.5}deg)"`)).join('')}<span class="lab" data-lab="${esc(k)}" title="Click to rename">${esc(st.name)} <small>· ${items.length}</small></span></div>`;
+  }).join('');
+  const loose = S.filter((s) => !s.st).map((s) => sheet(s, `style="left:${s.x}px;top:${s.y}px;transform:rotate(${s.r}deg)"`)).join('');
+  const maxY = Math.max(0, ...S.filter((s) => !s.st).map((s) => s.y), ...Object.values(stacks).map((s) => s.y));
+  view.innerHTML = `<div id="desk" style="height:${Math.max(deskH, maxY + 200)}px">${piles}${loose}${S.length ? '' : '<div class="empty">No other tabs open. Open a few sites and they will land here.</div>'}</div>`;
+  $('#spread').onclick = () => { spread(); render(); };
+  $('#bysite').onclick = () => { groupBySite(); render(); };
+}
+function startRename(k) {
+  const lab = view.querySelector(`.lab[data-lab="${CSS.escape(k)}"]`);
+  if (!lab || !stacks[k]) return;
+  const i = document.createElement('input');
+  i.className = 'labin'; i.value = stacks[k].name; i.maxLength = 40; i.setAttribute('aria-label', 'Stack name');
+  lab.replaceWith(i); i.focus(); i.select();
+  let done = false;
+  const finish = (ok) => { if (done) return; done = true; if (ok) rename(k, i.value); render(); };
+  i.onkeydown = (e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); };
+  i.onblur = () => finish(true);
+}
+
+// grid
+const gcols = (key, n) => Math.max(1, Math.min(n, (key === '_loose' ? looseCols : stacks[key]?.cols) || Math.ceil(n / 2)));
+function renderGrid() {
+  tools.innerHTML = `<button class="btn" id="gprev">← Back</button><button class="btn" id="gnext">More →</button><span class="help">Newest stack first · drag a yellow handle to reshape · click a name to rename</span>`;
+  const recent = (items) => Math.max(...items.map((s) => s.at));
+  const groups = [...Object.entries(stacks).map(([k, st]) => ({ key: k, name: st.name, items: st.order.map(byId) })), { key: '_loose', name: 'Loose sheets', items: byRecent().filter((s) => !s.st) }]
+    .filter((g) => g.items.length).sort((a, b) => recent(b.items) - recent(a.items));
+  const sx = $('#hs')?.scrollLeft || 0;
+  view.innerHTML = `<div class="hs" id="hs">${groups.map((g) => {
+    const n = g.items.length, c = gcols(g.key, n);
+    return `<section class="grp" data-g="${esc(g.key)}"><div class="ghead">${g.key === '_loose' ? '<h2>Loose sheets</h2>' : `<input class="gname" data-rn="${esc(g.key)}" value="${esc(g.name)}" maxlength="40" aria-label="Stack name">`}<small class="shape">${n} sheets · ${c} × ${Math.ceil(n / c)}</small></div><div class="gbody"><div class="gr" style="grid-template-columns:repeat(${c},var(--cw))">${g.items.map((s) => sheet(s)).join('')}</div></div><div class="rs" data-rs="${esc(g.key)}" title="Drag to change how many columns this stack uses"></div></section>`;
+  }).join('')}</div>`;
+  const hs = $('#hs'); hs.scrollLeft = sx;
+  const step = (d) => hs.scrollBy({ left: d * hs.clientWidth * 0.7, behavior: 'smooth' });
+  $('#gprev').onclick = () => step(-1); $('#gnext').onclick = () => step(1);
+  hs.addEventListener('wheel', (e) => {
+    if (e.altKey) { e.preventDefault(); toast('Scrolling down a whole sheet is coming later as an opt-in feature.'); return; }
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    const b = e.target.closest('.gbody');
+    if (b && (e.deltaY > 0 ? b.scrollTop + b.clientHeight < b.scrollHeight - 1 : b.scrollTop > 0)) return;
+    hs.scrollLeft += e.deltaY; e.preventDefault();
+  }, { passive: false });
+  hs.addEventListener('pointerdown', (e) => {
+    const h = e.target.closest('.rs'); if (!h) return; e.preventDefault();
+    const key = h.dataset.rs, grp = h.closest('.grp'), body = grp.querySelector('.gbody'), gr = grp.querySelector('.gr'), shape = grp.querySelector('.shape'), n = gr.children.length;
+    const colW = gr.children[0].offsetWidth + 22, c0 = gcols(key, n), x0 = e.clientX, w0 = body.getBoundingClientRect().width;
+    let c = c0;
+    const fit = (c) => c * colW - 22 + 14;
+    grp.classList.add('sizing'); body.classList.remove('snap'); body.style.width = w0 + 'px'; h.setPointerCapture(e.pointerId);
+    h.onpointermove = (ev) => {
+      const w = Math.max(fit(1), Math.min(fit(n) + colW * 0.4, w0 + ev.clientX - x0)); body.style.width = w + 'px';
+      const nc = Math.max(1, Math.min(n, Math.floor((w - 14 + 22 + colW * 0.35) / colW))); if (nc === c) return; c = nc;
+      flip(gr, () => { gr.style.gridTemplateColumns = `repeat(${c},var(--cw))`; }); shape.textContent = `${n} sheets · ${c} × ${Math.ceil(n / c)}`;
+    };
+    h.onpointerup = () => {
+      h.onpointermove = h.onpointerup = null; grp.classList.remove('sizing'); body.classList.add('snap'); body.style.width = fit(c) + 'px';
+      setTimeout(() => { body.classList.remove('snap'); body.style.width = ''; }, 230);
+      if (key === '_loose') looseCols = c; else if (stacks[key]) stacks[key].cols = c;
+      save();
+    };
+  });
+}
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+function flip(box, change) {
+  const els = [...box.children], first = els.map((e) => e.getBoundingClientRect()); change(); if (calm.matches) return;
+  els.forEach((e, i) => { const l = e.getBoundingClientRect(), dx = first[i].left - l.left, dy = first[i].top - l.top; if (dx || dy) e.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' }); });
+}
+view.addEventListener('change', (e) => { const k = e.target.dataset.rn; if (k) rename(k, e.target.value); });
+view.addEventListener('keydown', (e) => { if (e.target.dataset.rn && e.key === 'Enter') e.target.blur(); });
+
+function setMode(m) { mode = m; render(); }
+document.querySelectorAll('.modes button').forEach((b) => (b.onclick = () => setMode(b.dataset.m)));
+
+let tt;
+function toast(m, undo) {
+  const t = $('#toast');
+  t.innerHTML = `<span>${esc(m)}</span>${undo ? '<button id="undo">Undo</button>' : ''}`;
+  t.hidden = false; clearTimeout(tt); tt = setTimeout(() => (t.hidden = true), undo ? 5000 : 2600);
+  if (undo) $('#undo').onclick = () => { undo(); t.hidden = true; };
+}
+// Clicking a sheet: go straight to the tab, or show a big preview first (setting).
+function open(id) { cfg.clickAction === 'preview' ? preview(id) : goTo(id); }
+async function goTo(id) {
+  const s = byId(id); if (!s) return;
+  closeFan(); closePreview();
+  try {
+    if (canHide) await api.tabs.show(s.id).catch(() => {}); // it may be tucked away by Peek
+    await api.tabs.update(s.id, { active: true });
+    await api.windows.update(s.win, { focused: true });
+  } catch { toast('That tab is gone.'); }
+}
+function preview(id) {
+  const s = byId(id); if (!s) return;
+  const pv = $('#pv');
+  pv.innerHTML = `<div class="pvbox">${sheet(s)}<h2>${esc(s.t)}</h2><p>${esc(s.url)}</p><div class="pvrow"><button class="btn go" data-go="${s.id}">Go to tab</button><button class="btn" id="pvback">Back to desk</button></div></div>`;
+  pv.hidden = false;
+  pv.querySelector('[data-go]').onclick = () => goTo(s.id);
+  $('#pvback').onclick = closePreview;
+  pv.onclick = (e) => { if (e.target === pv) closePreview(); };
+}
+function closePreview() { $('#pv').hidden = true; }
+
+// ---------- settings ----------
+async function renderSettings() {
+  const bites = await allBites().catch(() => []);
+  const kb = Math.round(bites.reduce((n, b) => n + (b.blob?.size || 0), 0) / 1024);
+  const box = $('#settings');
+  const chk = (k, label, sub = '', dis = false) => `<label class="${dis ? 'off' : ''}"><input type="checkbox" data-k="${k}" ${cfg[k] ? 'checked' : ''} ${dis ? 'disabled' : ''}><span>${label}${sub ? `<small>${sub}</small>` : ''}</span></label>`;
+  const rad = (k, v, label, sub = '', dis = false) => `<label class="${dis ? 'off' : ''}"><input type="radio" name="${k}" data-k="${k}" value="${v}" ${cfg[k] === v ? 'checked' : ''} ${dis ? 'disabled' : ''}><span>${label}${sub ? `<small>${sub}</small>` : ''}</span></label>`;
+  box.innerHTML = `<h2>Settings <button class="btn" id="setclose">Done</button></h2>
+    <h3>Clicking a sheet</h3>
+    ${rad('clickAction', 'open', 'Goes straight to the tab')}
+    ${rad('clickAction', 'preview', 'Shows a big preview first', 'With a "Go to tab" button')}
+    <h3>Tab bar</h3>
+    ${chk('peek', `Only keep my most recent tabs in the tab bar`, canHide ? 'The rest stay open on the desk. Pinned tabs always stay.' : 'Needs Firefox or Zen. Chrome and Safari don\'t let extensions hide tabs.', !canHide)}
+    <label class="${canHide ? '' : 'off'}"><span style="margin-left:28px">How many: <input type="number" min="3" max="30" data-k="peekCount" value="${cfg.peekCount}" ${canHide ? '' : 'disabled'}></span></label>
+    <h3>Memory</h3>
+    ${rad('mode', 'lean', 'Lean', 'Saves only the top of each page, about 10–20 KB per tab.')}
+    ${rad('mode', 'full', 'Full <span class="tag">Coming soon</span>', 'Scrollable sheets for your 50 most recent tabs, AI summaries. Uses more memory.', true)}
+    <p class="stat">${bites.length} pictures saved · ${kb.toLocaleString()} KB</p>
+    <button class="btn" id="clearpics">Clear saved pictures</button>
+    <h3>Layout</h3>
+    ${chk('showTitle', 'Show the title')}
+    ${chk('showHelp', 'Show tips next to the buttons')}
+    ${chk('showFooter', 'Show the legend at the bottom')}`;
+  $('#setclose').onclick = toggleSettings;
+  $('#clearpics').onclick = async () => { await clearBites(); toast('Cleared saved pictures. They come back as you visit tabs.'); sync(false); renderSettings(); };
+  box.onchange = (e) => {
+    const k = e.target.dataset.k; if (!k) return;
+    cfg[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? Math.max(3, Math.min(30, +e.target.value || 8)) : e.target.value;
+    saveSettings(api, cfg); applyLook(); render();
+  };
+}
+function toggleSettings() {
+  const box = $('#settings'), open = box.hidden;
+  box.hidden = !open; $('#gear').setAttribute('aria-expanded', open);
+  if (open) renderSettings();
+}
+$('#gear').onclick = toggleSettings;
+
+// close / mute / sleep — wherever a sheet shows
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  e.stopPropagation(); e.preventDefault();
+  const s = byId(b.dataset.id); if (!s) return;
+  if (b.dataset.act === 'mute') { api.tabs.update(s.id, { muted: !s.muted }); toast(`${s.muted ? 'Unmuted' : 'Muted'} "${s.t}".`); return; }
+  if (b.dataset.act === 'sleep') { api.tabs.discard(s.id).then(() => toast(`"${s.t}" is asleep and uses almost no memory now.`)).catch(() => toast('This tab can\'t sleep right now.')); return; }
+  const { url, win } = s;
+  api.tabs.remove(s.id);
+  toast(`Closed "${s.t}".`, url ? () => api.tabs.create({ url, windowId: win, active: false }) : null);
+}, true);
+
+// stack view
+function openFan(k) { fanK = k; $('#fan').hidden = false; renderFan(true); }
+function renderFan(first) {
+  const st = stacks[fanK]; if (!st) { closeFan(); return; }
+  const f = $('#fan'), sx = first ? 0 : $('#strip')?.scrollLeft || 0, items = st.order.map(byId);
+  f.innerHTML = `<div class="fanhead"><input class="fname" id="fname" value="${esc(st.name)}" maxlength="40" aria-label="Stack name"><small>${items.length} sheets · drag to reorder · click a sheet to go to it</small></div><div class="strip" id="strip">${items.map((s, i) => `<div class="fitem" draggable="true" data-id="${s.id}">${sheet(s)}<div class="frow"><span>${i === 0 ? 'Top' : i + 1}</span><button class="btn" data-pull="${s.id}">Pull out of stack</button></div></div>`).join('')}</div><div class="fanbar"><button class="btn" id="prev">← Previous</button><button class="btn" id="next">Next →</button><button class="btn" id="close" style="margin-left:auto">Done</button></div>`;
+  const strip = $('#strip'), step = (d) => strip.scrollBy({ left: d * strip.clientWidth * 0.6, behavior: 'smooth' });
+  strip.scrollLeft = sx;
+  $('#prev').onclick = () => step(-1); $('#next').onclick = () => step(1); $('#close').onclick = closeFan;
+  const fn = $('#fname'); fn.onchange = () => { rename(fanK, fn.value); render(); }; fn.onkeydown = (e) => { if (e.key === 'Enter') fn.blur(); };
+  f.onclick = (e) => {
+    const p = e.target.closest('[data-pull]');
+    if (p) { const s = byId(p.dataset.pull); pullFromStack(s); s.x = st.x + 210 + rnd() * 40; s.y = st.y + 30 + rnd() * 40; s.r = (rnd() - 0.5) * 6; cleanStacks(); save(); render(); renderFan(); return; }
+    const sh = e.target.closest('.sheet'); if (sh) open(+sh.dataset.id);
+  };
+  let dragId = null;
+  const clear = () => strip.querySelectorAll('.before,.after').forEach((x) => x.classList.remove('before', 'after'));
+  strip.ondragstart = (e) => { const it = e.target.closest('.fitem'); if (!it) return; dragId = +it.dataset.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(dragId)); requestAnimationFrame(() => it.classList.add('lift')); };
+  strip.ondragover = (e) => { const it = e.target.closest('.fitem'); if (!it || dragId == null || +it.dataset.id === dragId) return; e.preventDefault(); const r = it.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2; clear(); it.classList.add(after ? 'after' : 'before'); };
+  strip.ondrop = (e) => { const it = e.target.closest('.fitem'); if (!it || dragId == null) return; e.preventDefault(); const after = it.classList.contains('after'), o = st.order.filter((id) => id !== dragId); o.splice(o.indexOf(+it.dataset.id) + (after ? 1 : 0), 0, dragId); st.order = o; dragId = null; save(); render(); renderFan(); };
+  strip.ondragend = () => { dragId = null; clear(); strip.querySelectorAll('.lift').forEach((x) => x.classList.remove('lift')); };
+}
+function closeFan() { $('#fan').hidden = true; fanK = null; }
+document.addEventListener('keydown', (e) => {
+  if (e.target.matches('input')) return;
+  if (e.key === 'Escape' && !$('#pv').hidden) { closePreview(); return; }
+  if (e.key === 'Escape' && !$('#settings').hidden) { toggleSettings(); return; }
+  if (!$('#fan').hidden) { if (e.key === 'Escape') closeFan(); if (e.key === 'ArrowRight') $('#next').click(); if (e.key === 'ArrowLeft') $('#prev').click(); return; }
+  if (mode === 'grid' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) $(e.key === 'ArrowRight' ? '#gnext' : '#gprev').click();
+});
+view.addEventListener('click', (e) => {
+  const l = e.target.closest('[data-lab]'); if (l) { startRename(l.dataset.lab); return; }
+  if (mode !== 'grid' || e.target.closest('input,.rs')) return;
+  const sh = e.target.closest('.sheet'); if (sh) open(+sh.dataset.id);
+});
+
+// scroll over a stack flips which sheet is on top
+let acc = 0;
+view.addEventListener('wheel', (e) => {
+  if (mode !== 'desk') return;
+  const p = e.target.closest('.pile'); if (!p || e.target.closest('input')) return;
+  e.preventDefault();
+  acc += e.deltaY; if (Math.abs(acc) < 40) return;
+  const o = stacks[p.dataset.pile].order;
+  if (acc > 0) o.push(o.shift()); else o.unshift(o.pop());
+  acc = 0; save(); render();
+}, { passive: false });
+
+// dragging: plain drag grabs one sheet (top of a stack), Shift + drag grabs the stack
+view.addEventListener('pointerdown', (e) => {
+  if (mode !== 'desk' || e.button > 0 || e.target.closest('.acts,.lab,input')) return;
+  const hit = e.target.closest('#desk>.sheet,#desk>.pile'); if (!hit) return;
+  const pile = hit.dataset.pile, whole = pile && e.shiftKey;
+  const el = pile && !whole ? hit.querySelector('.sheet:last-of-type') : hit, r = el.getBoundingClientRect();
+  drag = { hit, el, pile, whole, id: pile && !whole ? stacks[pile].order[0] : +hit.dataset.id, dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, moved: false };
+  $('#desk').setPointerCapture(e.pointerId); e.preventDefault();
+});
+view.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5) return;
+  const desk = $('#desk'), d = desk.getBoundingClientRect(), el = drag.el;
+  if (!drag.moved) { drag.moved = true; if (drag.pile && !drag.whole) { desk.appendChild(el); el.style.transform = `rotate(${(rnd() - 0.5) * 6}deg)`; } el.classList.add('dragging'); }
+  el.style.left = e.clientX - drag.dx - d.left + 'px'; el.style.top = e.clientY - drag.dy - d.top + 'px';
+  document.querySelectorAll('.target').forEach((t) => t.classList.remove('target'));
+  const t = dropTarget(e); if (t) t.classList.add('target');
+});
+// target = whatever the dragged sheet overlaps most (at least 25% of it), else whatever is under the pointer
+function dropTarget(e, g = drag) {
+  const ok = (t) => t && t !== g.el && !(g.whole && t === g.hit), a = g.el.getBoundingClientRect();
+  let best = null, bestA = 0;
+  document.querySelectorAll('#desk>.sheet,#desk>.pile').forEach((c) => {
+    if (!ok(c)) return;
+    const r = c.getBoundingClientRect(), w = Math.min(a.right, r.right) - Math.max(a.left, r.left), h = Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top);
+    if (w > 0 && h > 0 && w * h > bestA) { bestA = w * h; best = c; }
+  });
+  if (bestA > a.width * a.height * 0.25) return best;
+  const u = document.elementFromPoint(e.clientX, e.clientY), t = u && u.closest('#desk>.sheet,#desk>.pile');
+  return ok(t) ? t : null;
+}
+view.addEventListener('pointerup', (e) => {
+  if (!drag) return;
+  const g = drag; drag = null;
+  if (!g.moved) { if (g.pile) openFan(g.pile); else open(g.id); if (needSync) { needSync = false; syncSoon(); } return; }
+  document.querySelectorAll('.target').forEach((t) => t.classList.remove('target'));
+  const t = dropTarget(e, g), x = parseFloat(g.el.style.left), y = parseFloat(g.el.style.top);
+  if (g.whole) {
+    const st = stacks[g.pile];
+    if (t && t.dataset.pile && t.dataset.pile !== g.pile) { const to = stacks[t.dataset.pile]; to.order = [...st.order, ...to.order]; st.order.forEach((id) => (byId(id).st = t.dataset.pile)); delete stacks[g.pile]; }
+    else if (t && !t.dataset.pile) { const s = byId(t.dataset.id); s.st = g.pile; st.order.push(s.id); st.x = x; st.y = y; }
+    else { st.x = x; st.y = y; }
+  } else {
+    const s = byId(g.id); pullFromStack(s);
+    if (t && t.dataset.pile) { s.st = t.dataset.pile; stacks[s.st].order.unshift(s.id); }
+    else if (t) { const o = byId(t.dataset.id), k = 's' + Date.now(); stacks[k] = { name: 'New stack', order: [s.id, o.id], x: o.x, y: o.y }; s.st = o.st = k; pendingRename = k; }
+    else { s.x = x; s.y = y; s.r = (rnd() - 0.5) * 6; }
+  }
+  cleanStacks(); save(); render();
+  if (needSync) { needSync = false; syncSoon(); }
+});
+view.addEventListener('pointercancel', () => { drag = null; render(); });
+
+// keep in step with the browser
+for (const ev of ['onCreated', 'onRemoved', 'onActivated', 'onMoved', 'onAttached', 'onDetached']) api.tabs[ev]?.addListener(syncSoon);
+api.tabs.onUpdated.addListener((id, ch) => { if (ch.title || ch.status === 'complete' || 'audible' in ch || ch.mutedInfo || 'discarded' in ch || ch.favIconUrl) syncSoon(); });
+api.runtime.onMessage.addListener((m) => { if (m?.type === 'bite') syncSoon(); });
+
+api.storage.onChanged?.addListener((ch) => { if (ch.settings) { cfg = { ...DEFAULTS, ...ch.settings.newValue }; applyLook(); } });
+
+getSettings(api).then((s) => { cfg = s; applyLook(); })
+  .then(() => sync(true))
+  .then(() => api.runtime.sendMessage({ type: 'backfill' }).catch(() => {}));

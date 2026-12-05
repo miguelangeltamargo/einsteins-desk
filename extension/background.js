@@ -1,0 +1,176 @@
+// Captures a small "bite" (the top of the page) for each tab and stores it.
+// Works in Firefox/Zen, Chrome-family browsers and Safari.
+import { getBite, putBite, deleteBite, allBites } from './db.js';
+import { getSettings } from './settings.js';
+
+const api = globalThis.browser ?? globalThis.chrome;
+const W = 320, H = 240;          // final bite size
+const canCaptureAnyTab = typeof api.tabs.captureTab === 'function'; // Firefox / Zen only
+
+// ---- Rust core (desk-core.wasm) ------------------------------------------
+let core;
+async function loadCore() {
+  if (!core) {
+    const bytes = await (await fetch(api.runtime.getURL('core.wasm'))).arrayBuffer();
+    core = (await WebAssembly.instantiate(bytes, {})).instance.exports;
+  }
+  return core;
+}
+
+// ---- capture ---------------------------------------------------------------
+const capturable = (url) => /^(https?|file):/.test(url || '');
+
+// Returns { bmp, cropH } with the top of the page, or null if we can't get it right now.
+async function grab(tab) {
+  let info;
+  try {
+    [{ result: info }] = await api.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => [scrollY, innerWidth, innerHeight],
+    });
+  } catch { return null; } // restricted page (store, settings, PDF viewer…)
+  const [scrollY, vw, vh] = info;
+  const topH = Math.min(vh, Math.round((vw * H) / W));
+  let dataUrl;
+  try {
+    if (canCaptureAnyTab) {
+      // Firefox can capture the top of any loaded tab, even in the background,
+      // and render it straight at ~2x bite size so the full-res image never exists.
+      dataUrl = await api.tabs.captureTab(tab.id, {
+        format: 'jpeg', quality: 80,
+        rect: { x: 0, y: 0, width: vw, height: topH },
+        scale: Math.min(1, (W * 2) / vw),
+      });
+    } else {
+      // Chrome/Safari can only capture what's visible in the active tab.
+      // Skip if the user has scrolled down, so the bite stays "the top of the page".
+      if (!tab.active || scrollY > 40) return null;
+      dataUrl = await api.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 80 });
+    }
+  } catch { return null; }
+  const bmp = await createImageBitmap(await (await fetch(dataUrl)).blob());
+  return { bmp, cropH: Math.min(bmp.height, Math.round((bmp.width * H) / W)) };
+}
+
+async function capture(tabId) {
+  const tab = await api.tabs.get(tabId).catch(() => null);
+  if (!tab || tab.discarded || !capturable(tab.url)) return;
+  const shot = await grab(tab);
+  if (!shot) return;
+
+  // Stage 1: the browser's scaler cuts the top of the page to 2x the bite size.
+  const c1 = new OffscreenCanvas(W * 2, H * 2), x1 = c1.getContext('2d');
+  x1.imageSmoothingQuality = 'high';
+  x1.drawImage(shot.bmp, 0, 0, shot.bmp.width, shot.cropH, 0, 0, W * 2, H * 2);
+  shot.bmp.close();
+  const src = x1.getImageData(0, 0, W * 2, H * 2).data;
+
+  // Stage 2: Rust box-filters to the final size and fingerprints it.
+  const k = await loadCore();
+  const n1 = src.length, n2 = W * H * 4;
+  const p1 = k.alloc(n1), p2 = k.alloc(n2);
+  new Uint8Array(k.memory.buffer, p1, n1).set(src);
+  k.downscale(p1, W * 2, H * 2, p2, W, H);
+  const hash = k.dhash(p2, W, H);
+  const pixels = new Uint8ClampedArray(k.memory.buffer.slice(p2, p2 + n2));
+  k.dealloc(p1, n1); k.dealloc(p2, n2);
+
+  const prev = await getBite(tabId);
+  if (prev && prev.url === tab.url && k.hamming(prev.hash, hash) <= 2) return; // looks the same: don't rewrite
+
+  const c2 = new OffscreenCanvas(W, H);
+  c2.getContext('2d').putImageData(new ImageData(pixels, W, H), 0, 0);
+  let blob = await c2.convertToBlob({ type: 'image/webp', quality: 0.6 });
+  if (blob.type !== 'image/webp') blob = await c2.convertToBlob({ type: 'image/jpeg', quality: 0.7 }); // Safari
+
+  await putBite({ tabId, url: tab.url, title: tab.title, hash, blob, at: Date.now() });
+  api.runtime.sendMessage({ type: 'bite', tabId }).catch(() => {}); // desk page may not be open
+}
+
+// One capture at a time, and not more than ~2 a second (Chrome's limit).
+const timers = new Map();
+let queue = Promise.resolve();
+function schedule(tabId, ms = 700) {
+  clearTimeout(timers.get(tabId));
+  timers.set(tabId, setTimeout(() => {
+    timers.delete(tabId);
+    queue = queue.then(() => capture(tabId)).catch(() => {}).then(() => new Promise((r) => setTimeout(r, 550)));
+  }, ms));
+}
+
+// Firefox/Zen: fill in bites for loaded tabs we've never captured.
+async function backfill() {
+  if (!canCaptureAnyTab) return;
+  const have = new Set((await allBites()).map((b) => b.tabId));
+  for (const t of await api.tabs.query({})) {
+    if (!have.has(t.id) && !t.discarded && capturable(t.url)) schedule(t.id, 50);
+  }
+}
+
+// ---- Peek: tab bar keeps only the N most recent tabs (Firefox / Zen) ---------
+// We only ever hide tabs that were visible, and only ever show tabs *we* hid,
+// so tabs hidden by Zen workspaces are never touched.
+const canHide = typeof api.tabs.hide === 'function';
+let peekT;
+function peekSoon() { if (canHide) { clearTimeout(peekT); peekT = setTimeout(applyPeek, 250); } }
+async function applyPeek() {
+  const cfg = await getSettings(api);
+  const { peekHidden = [] } = await api.storage.local.get('peekHidden');
+  const ours = new Set(peekHidden);
+  const tabs = await api.tabs.query({});
+  const alive = new Set(tabs.map((t) => t.id));
+  for (const id of ours) if (!alive.has(id)) ours.delete(id);
+  const deskUrl = api.runtime.getURL('desk.html');
+
+  let show = [], hide = [];
+  if (!cfg.peek) {
+    show = [...ours];
+  } else {
+    const byWin = {};
+    for (const t of tabs) {
+      if (t.pinned || t.url === deskUrl) continue;
+      if (t.hidden && !ours.has(t.id)) continue; // hidden by someone else (e.g. another Zen workspace)
+      (byWin[t.windowId] ??= []).push(t);
+    }
+    for (const list of Object.values(byWin)) {
+      list.sort((a, b) => (b.active - a.active) || ((b.lastAccessed || 0) - (a.lastAccessed || 0)));
+      list.forEach((t, i) => {
+        const keep = i < cfg.peekCount || t.audible;
+        if (keep && ours.has(t.id)) show.push(t.id);
+        if (!keep && !t.hidden) hide.push(t.id);
+      });
+    }
+  }
+  if (show.length) { await api.tabs.show(show).catch(() => {}); show.forEach((id) => ours.delete(id)); }
+  if (hide.length) {
+    const done = await api.tabs.hide(hide).catch(() => []);
+    (done || []).forEach((id) => ours.add(id));
+  }
+  await api.storage.local.set({ peekHidden: [...ours] });
+}
+
+// ---- events ------------------------------------------------------------------
+api.tabs.onActivated.addListener(({ tabId }) => { schedule(tabId); peekSoon(); });
+api.tabs.onCreated.addListener(peekSoon);
+api.tabs.onRemoved.addListener(peekSoon);
+api.storage.onChanged.addListener((ch) => { if (ch.settings) peekSoon(); });
+api.runtime.onStartup?.addListener(peekSoon);
+api.runtime.onInstalled?.addListener(peekSoon);
+api.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (change.status === 'complete' && (tab.active || canCaptureAnyTab)) schedule(tabId, 900);
+});
+api.tabs.onRemoved.addListener((tabId) => { deleteBite(tabId).catch(() => {}); });
+
+async function openDesk() {
+  const url = api.runtime.getURL('desk.html');
+  const existing = (await api.tabs.query({})).find((t) => t.url === url);
+  if (existing) {
+    await api.tabs.update(existing.id, { active: true });
+    await api.windows.update(existing.windowId, { focused: true });
+  } else {
+    await api.tabs.create({ url });
+  }
+}
+api.action.onClicked.addListener(openDesk);
+api.commands?.onCommand.addListener((cmd) => { if (cmd === 'open-desk') openDesk(); });
+api.runtime.onMessage.addListener((msg) => { if (msg?.type === 'backfill') backfill(); });

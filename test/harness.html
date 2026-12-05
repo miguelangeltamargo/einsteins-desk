@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Desk harness</title>
+<!-- Dev only: runs extension/desk.html's UI against a fake browser API.
+     Serve the repo root (python3 -m http.server 8765) and open /test/harness.html -->
+<link rel="stylesheet" href="../extension/desk.css">
+<script>
+{
+  const now = Date.now(), M = 60000, ev = () => ({ addListener() {} });
+  const T = [
+    ['React docs: useEffect', 'https://hookguide.dev/effects', 2, '#3b6ef5'],
+    ['Stale closure in setInterval', 'https://askcode.net/q/1', 6, '#f08a24'],
+    ['einsteins-desk', 'https://gitbox.io/me/einsteins-desk', 9, '#24292f'],
+    ['tabs.captureTab()', 'https://extdocs.dev/tabs', 14, '#7a3ff2'],
+    ['Lo-fi focus mix', 'https://streamtube.tv/w/9', 3, '#d9252b', { audible: true }],
+    ['Inbox (4)', 'https://mail.home/', 22, '#1a73e8'],
+    ['Walnut standing desk', 'https://woodshop.store/desk', 31, '#9c5a22', { discarded: true }],
+    ['Desk lamp, warm', 'https://woodshop.store/lamp', 35, '#9c5a22', { discarded: true }],
+    ['Thai basil chicken', 'https://quickpan.recipes/thai', 65, '#d9480f'],
+    ['Working memory and ADHD', 'https://mindjournal.org/wm', 120, '#5b4bd6', { nobite: true }],
+  ];
+  const tabs = T.map(([title, url, ago, c, o = {}], i) => ({ id: 100 + i, windowId: 1, title, url, lastAccessed: now - ago * M, active: i === 0, discarded: !!o.discarded, audible: !!o.audible, mutedInfo: { muted: false }, _c: c, _nobite: !!o.nobite }));
+  const store = {};
+  window.__tabs = tabs;
+  window.chrome = {
+    tabs: {
+      query: async () => tabs.map((t) => ({ ...t })), getCurrent: async () => ({ id: 999 }),
+      update: async (id, p) => { Object.assign(tabs.find((t) => t.id === id), p.muted != null ? { mutedInfo: { muted: p.muted } } : p); window.__log.push(['update', id, p]); },
+      remove: async (id) => { tabs.splice(tabs.findIndex((t) => t.id === id), 1); window.__log.push(['remove', id]); },
+      discard: async (id) => { tabs.find((t) => t.id === id).discarded = true; window.__log.push(['discard', id]); },
+      create: async (p) => window.__log.push(['create', p]),
+      onCreated: ev(), onRemoved: ev(), onActivated: ev(), onMoved: ev(), onAttached: ev(), onDetached: ev(), onUpdated: ev(),
+    },
+    windows: { update: async () => {} },
+    storage: { local: { get: async (k) => ({ [k]: store[k] }), set: async (o) => Object.assign(store, o) } },
+    runtime: { getURL: (p) => 'chrome-extension://fake/' + p, sendMessage: async () => {}, onMessage: ev() },
+  };
+  window.__log = [];
+}
+</script>
+</head>
+<body>
+<header>
+  <div class="brand"><h1>Einstein's Desk</h1><p id="count">Loading your sheets…</p></div>
+  <div class="tools" id="tools"></div>
+  <div class="right">
+    <div class="modes" role="group" aria-label="View">
+      <button id="m-desk" data-m="desk">Desk</button><button id="m-grid" data-m="grid">Grid</button>
+    </div>
+    <button class="gear" id="gear" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+  </div>
+</header>
+<div class="surface" id="view"></div>
+<p class="note">Green dot = loaded tab. No dot = asleep (keeps only its saved top). Yellow speaker = playing sound. Moon = put to sleep. Alt+Shift+D opens the desk.</p>
+<aside id="settings" hidden aria-label="Settings"></aside>
+<div id="pv" hidden></div>
+<div id="fan" hidden></div>
+<div id="toast" hidden></div>
+<script type="module">
+import { putBite } from '../extension/db.js';
+// Make a fake "screenshot" bite for each tab, the same size and format the extension stores.
+for (const t of window.__tabs) {
+  if (t._nobite) continue;
+  const c = new OffscreenCanvas(320, 240), x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, 320, 240);
+  x.fillStyle = t._c; x.fillRect(0, 0, 320, 34);
+  x.fillStyle = '#fff'; x.font = '600 13px system-ui'; x.fillText(new URL(t.url).hostname, 12, 22);
+  x.fillStyle = '#111'; x.font = '700 22px system-ui'; x.fillText(t.title.slice(0, 24), 14, 72);
+  x.fillStyle = '#0002'; for (let i = 0; i < 6; i++) x.fillRect(14, 92 + i * 18, 200 + ((i * 53) % 90), 8);
+  await putBite({ tabId: t.id, url: t.url, title: t.title, hash: 0n, blob: await c.convertToBlob({ type: 'image/webp', quality: 0.6 }), at: Date.now() });
+}
+await import('../extension/desk.js');
+</script>
+</body>
+</html>

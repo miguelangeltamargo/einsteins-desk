@@ -1,0 +1,17 @@
+[package]
+name = "desk-core"
+version = "0.1.0"
+edition = "2021"
+description = "Einstein's Desk image core: shrinks page screenshots into tiny 'bites' and fingerprints them."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# No dependencies on purpose: the .wasm stays a few KB and needs no JS glue.
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
