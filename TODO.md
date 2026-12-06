@@ -22,7 +22,7 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
 - [x] Sleeping a mat tab (button, right-click, Alt+Shift+Z, Sleep all) sends it to the desk and the next tab fills in
 
 ## Now: testing
-- [ ] **Zen:** load it, browse normally for a day, fix what feels off
+- [x] **Zen:** load it, browse normally for a day, fix what feels off
 - [ ] **Safari:** build the Xcode wrapper (`xcrun safari-web-extension-converter`), test
 - [ ] **Chrome:** load unpacked, test (no tab hiding there: Peek needs another approach, e.g. collapsed tab groups)
 - [ ] **200-tab test.** Measure the desk page's memory and the bite store with 50 / 100 / 200 tabs (about:memory in Zen, Task Manager in Chrome). Target: under ~30 MB for the desk with 200 tabs in lean mode.
@@ -32,7 +32,8 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
 - [ ] Focus mat: confirm it plays well with Zen workspaces and pinned/essential tabs
 - [ ] **Blank empty tab in Zen's tab list:** likely a Zen folder or split view whose tabs we hid (the group box stays). Fixed by leaving grouped tabs alone; confirm in Zen.
 - [ ] Sleep button on Zen's tab itself: extensions can't touch the tab bar. Possible later as an optional Zen mod (Sine / userChrome.js) that calls the extension.
-- [ ] Icons, then signing/publishing for each store
+- [x] Icons; per-browser builds (`./build.sh` → dist/); privacy policy; publishing guide in docs/store.md
+- [ ] Publish: AMO self-distributed first, then listings. Needs a public privacy policy URL, screenshots, Xcode for Safari
 - [ ] **Local stats (opt-in, nothing leaves the machine).** A "Stats" section in Settings with export (JSON) and delete.
   - Performance: picture save time and size, total storage, desk load time with N tabs
   - Usage: mat adds, Sleep all, searches, stacks made, going to tabs from the desk vs. the tab bar

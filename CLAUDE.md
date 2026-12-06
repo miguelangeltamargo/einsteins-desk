@@ -11,11 +11,12 @@ A browser extension that shows open tabs as sheets of paper on a desk instead of
 - `prototype/desk.html`: clickable design prototype with fake sites (published as a claude.ai artifact).
 - `test/harness.html`: runs the real desk page against a fake `chrome.*` API. Serve the repo root (`python3 -m http.server 8765`) and open `/test/harness.html`.
 - `docs/how-to-integrate-ai.md`: the user's plan for AI features (focus prompt, recaps, missed-idea suggestions, local model).
+- `docs/store.md`: how to publish to each store. `PRIVACY.md`: the privacy policy (keep it true when features change).
 - `TODO.md`: the running to-do list. Keep it updated when features land or get requested.
 
 ## Commands
 ```bash
-./build.sh                                   # build core.wasm into extension/ + zip to dist/
+./build.sh                                   # build core.wasm, then dist/ zips per browser (tools/pack.mjs) + source zip
 cargo test --manifest-path core/Cargo.toml   # Rust tests
 npx web-ext lint -s extension                # Firefox manifest/code lint
 npx web-ext run -s extension -f /Applications/Zen.app/Contents/MacOS/zen   # launch Zen with a temp profile
