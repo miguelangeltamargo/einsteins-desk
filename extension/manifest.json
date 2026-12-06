@@ -3,6 +3,13 @@
   "name": "Einstein's Desk",
   "version": "0.1.0",
   "description": "See your open tabs as sheets of paper on a desk. Stack them, spread them out, flip through them.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "96": "icons/icon-96.png",
+    "128": "icons/icon-128.png"
+  },
   "permissions": [
     "tabs",
     "storage",
@@ -21,7 +28,12 @@
     "type": "module"
   },
   "action": {
-    "default_title": "Open Einstein's Desk"
+    "default_title": "Open Einstein's Desk",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png"
+    }
   },
   "commands": {
     "open-desk": {
@@ -48,8 +60,13 @@
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "einsteins-desk@local",
-      "strict_min_version": "121.0"
+      "id": "{f284ada1-151c-4e19-a35b-6d7fe7594174}",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
     }
   }
 }
