@@ -157,11 +157,29 @@ const grouped = (t) => t.groupId != null && t.groupId !== -1;
 const matEligible = (t) => t && !t.pinned && !grouped(t) && t.url !== deskUrl();
 let matQ = Promise.resolve();
 
+// A stack can own the mat (`matStack` = its key). Then the mat is exactly that stack's
+// sheets, in stack order, with no size limit and no refilling from recent tabs: you
+// chose this set, so nothing else sneaks in. Visiting another tab still shows it while
+// you're on it. The stack lets go when you release it or the stack disappears.
+async function stackMat(key, tabs, cfg) {
+  const alive = new Map(tabs.map((t) => [t.id, t]));
+  const { desk, matOut = [] } = await api.storage.local.get(['desk', 'matOut']);
+  const st = desk?.stacks?.[key];
+  if (!st) { await api.storage.local.set({ matStack: null }); return null; } // stack is gone: back to normal
+  const out = new Set(matOut);
+  return st.order.filter((id) => matEligible(alive.get(id)) && !out.has(id));
+}
+
 function matUpdate(change) {
   matQ = matQ.then(async () => {
     const cfg = await getSettings(api);
     const tabs = await api.tabs.query({});
     const alive = new Map(tabs.map((t) => [t.id, t]));
+    const { matStack } = await api.storage.local.get('matStack');
+    if (matStack) {
+      const mat = await stackMat(matStack, tabs, cfg);
+      if (mat) { await api.storage.local.set({ mat }); await applyHide(mat, tabs, cfg); return; }
+    }
     let { mat } = await api.storage.local.get('mat');
     if (!Array.isArray(mat)) { // first run: seed with the most recent visible tabs
       mat = tabs.filter((t) => matEligible(t) && !t.hidden).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0)).map((t) => t.id);
@@ -246,10 +264,12 @@ function setupMenus() {
   menus.removeAll().then(() => {
     menus.create({ id: 'sleep-tab', title: 'Sleep tab', contexts: ['tab'] });
     menus.create({ id: 'off-mat', title: 'Take off focus mat', contexts: ['tab'] });
+    menus.create({ id: 'focus', title: '✦ Set my focus…', contexts: ['action'] }); // right-click the toolbar icon
   }).catch(() => {});
 }
 menus?.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === 'sleep-tab') sleepTab(tab);
+  if (info.menuItemId === 'focus') openDesk(true);
   if (info.menuItemId === 'off-mat') { await markOut(tab.id); matUpdate((m) => m.filter((id) => id !== tab.id)); }
 });
 
@@ -258,6 +278,11 @@ api.tabs.onActivated.addListener(({ tabId }) => { schedule(tabId); markOut(tabId
 api.tabs.onCreated.addListener((t) => matUpdate(toFront(t.id)));
 api.tabs.onRemoved.addListener(() => matUpdate());
 api.storage.onChanged.addListener((ch) => {
+  if (ch.matStack) return void matUpdate(); // a stack took or left the mat
+  if (ch.desk && !ch.settings) { // stack sheets may have changed: only matters while a stack owns the mat
+    api.storage.local.get('matStack').then((r) => r.matStack && matUpdate());
+    return;
+  }
   if (!ch.settings) return;
   matUpdate();
   const was = !!ch.settings.oldValue?.aiOn, on = !!ch.settings.newValue?.aiOn;
@@ -271,19 +296,22 @@ api.tabs.onUpdated.addListener((tabId, change, tab) => {
 });
 api.tabs.onRemoved.addListener((tabId) => { deleteBite(tabId).catch(() => {}); deleteText(tabId).catch(() => {}); });
 
-async function openDesk() {
+// focus = true opens the desk with the "What's your focus today?" box already up.
+async function openDesk(focus = false) {
   const url = api.runtime.getURL('desk.html');
-  const existing = (await api.tabs.query({})).find((t) => t.url === url);
+  const existing = (await api.tabs.query({})).find((t) => (t.url || '').startsWith(url));
   if (existing) {
     await api.tabs.update(existing.id, { active: true });
     await api.windows.update(existing.windowId, { focused: true });
+    if (focus) api.runtime.sendMessage({ type: 'open-focus' }).catch(() => {});
   } else {
-    await api.tabs.create({ url });
+    await api.tabs.create({ url: focus ? url + '?focus=1' : url });
   }
 }
-api.action.onClicked.addListener(openDesk);
+api.action.onClicked.addListener(() => openDesk());
 api.commands?.onCommand.addListener((cmd) => {
   if (cmd === 'open-desk') openDesk();
+  if (cmd === 'focus') openDesk(true);
   if (cmd === 'sleep-mat') sleepMat();
   if (cmd === 'sleep-tab') api.tabs.query({ active: true, currentWindow: true }).then(([t]) => sleepTab(t));
 });
@@ -293,5 +321,12 @@ api.runtime.onMessage.addListener((msg) => {
   if (msg?.type === 'mat-add') matUpdate((m) => [...[].concat(msg.ids).reverse().reduce((acc, id) => [id, ...acc.filter((x) => x !== id)], m)]);
   if (msg?.type === 'mat-remove') markOut(msg.id).then(() => matUpdate((m) => m.filter((id) => id !== msg.id)));
   if (msg?.type === 'mat-sleep') sleepMat();
+  if (msg?.type === 'mat-stack') {
+    // Taking the mat: forget "taken off by hand" for this stack's sheets so they all show.
+    api.storage.local.get(['matOut', 'desk']).then(({ matOut = [], desk }) => {
+      const ids = new Set(desk?.stacks?.[msg.key]?.order || []);
+      return api.storage.local.set({ matOut: matOut.filter((id) => !ids.has(id)), matStack: msg.key || null });
+    });
+  }
   if (msg?.type === 'sleep-tab') api.tabs.get(msg.id).then(sleepTab).catch(() => {});
 });

@@ -16,7 +16,7 @@ const IC = {
 };
 
 let S = [], stacks = {}, looseCols = null, mode = 'desk', deskH = 560, fanK = null, pendingRename = null, selfId = null;
-let drag = null, needSync = false, seed = 7, matIds = [], q = '';
+let drag = null, needSync = false, seed = 7, matIds = [], matStack = null, q = '';
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 let ES = []; // pinned tabs (Zen Essentials + Pinned): never on the desk itself
 let essSites = []; // sites you marked as Essentials (the tabs API can't tell them from Pinned)
@@ -41,9 +41,9 @@ async function sync(initial) {
     api.tabs.query({}), allBites().catch(() => []),
     initial ? api.storage.local.get('desk') : null,
     initial ? api.tabs.getCurrent() : null,
-    api.storage.local.get(['mat', 'essSites']),
+    api.storage.local.get(['mat', 'essSites', 'matStack']),
   ]);
-  matIds = m?.mat || []; essSites = m?.essSites || [];
+  matIds = m?.mat || []; essSites = m?.essSites || []; matStack = m?.matStack || null;
   let savedPos = {};
   if (initial) {
     selfId = cur?.id;
@@ -88,12 +88,13 @@ let syncT;
 const syncSoon = () => { clearTimeout(syncT); syncT = setTimeout(() => sync(false), 200); };
 
 let saveT;
+const deskState = () => ({ stacks, looseCols, pos: Object.fromEntries(S.filter((s) => !s.st).map((s) => [s.id, { x: s.x, y: s.y, r: s.r }])) });
 function save() {
   clearTimeout(saveT);
-  saveT = setTimeout(() => api.storage.local.set({
-    desk: { stacks, looseCols, pos: Object.fromEntries(S.filter((s) => !s.st).map((s) => [s.id, { x: s.x, y: s.y, r: s.r }])) },
-  }), 250);
+  saveT = setTimeout(() => api.storage.local.set({ desk: deskState() }), 250);
 }
+// Right away, for when the background must see the new stacks before the next step.
+const saveNow = () => { clearTimeout(saveT); return api.storage.local.set({ desk: deskState() }); };
 
 // ---------- layout ----------
 const small = () => matchMedia('(max-width:700px)').matches;
@@ -177,7 +178,7 @@ function renderDesk() {
   const piles = Object.entries(stacks).map(([k, st]) => {
     const items = st.order.map(byId), shown = items.slice(0, 4).reverse(), n = shown.length;
     const found = q ? items.filter(hit).length : 0;
-    return `<div class="pile ${q && !found ? 'miss' : ''}" data-pile="${esc(k)}" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${(i - n + 1) * 2.5}deg)"`)).join('')}<span class="lab" data-lab="${esc(k)}" title="Click to rename">${esc(st.name)} <small>· ${found ? found + ' found of ' : ''}${items.length}</small></span></div>`;
+    return `<div class="pile ${q && !found ? 'miss' : ''}" data-pile="${esc(k)}" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${(i - n + 1) * 2.5}deg)"`)).join('')}<span class="lab" data-lab="${esc(k)}" title="Click to rename">${esc(st.name)} <small>· ${found ? found + ' found of ' : ''}${items.length}${k === matStack ? ' · on your mat' : ''}</small></span></div>`;
   }).join('');
   const loose = S.filter((s) => !s.st).map((s) => sheet(s, `style="left:${s.x}px;top:${s.y}px;transform:rotate(${s.r}deg)"`)).join('');
   const maxY = Math.max(0, ...S.filter((s) => !s.st).map((s) => s.y), ...Object.values(stacks).map((s) => s.y));
@@ -354,7 +355,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   e.stopPropagation(); e.preventDefault();
   const s = byId(b.dataset.id); if (!s) return;
-  if (b.dataset.act === 'mat') { matSend(onMat(s) ? { type: 'mat-remove', id: s.id } : { type: 'mat-add', ids: [s.id] }); toast(onMat(s) ? `Took "${s.t}" off the focus mat.` : `Put "${s.t}" on the focus mat.`); return; }
+  if (b.dataset.act === 'mat') { if (onMat(s)) { matSend({ type: 'mat-remove', id: s.id }); toast(`Took "${s.t}" off the focus mat.`); } else matAdd([s.id]); return; }
   if (b.dataset.act === 'mute') { api.tabs.update(s.id, { muted: !s.muted }); toast(`${s.muted ? 'Unmuted' : 'Muted'} "${s.t}".`); return; }
   if (b.dataset.act === 'sleep') { matSend({ type: 'sleep-tab', id: s.id }); toast(onMat(s) ? `"${s.t}" is asleep and back on the desk. The next tab took its place on the mat.` : `"${s.t}" is asleep and uses almost no memory now.`); return; }
   if (b.dataset.act === 'ess') { const was = isEss(s); essSites = was ? essSites.filter((d) => d !== s.d) : [...essSites, s.d]; api.storage.local.set({ essSites }); render(); toast(`Moved ${s.d} to ${was ? 'Pinned' : 'Essentials'}.`); return; }
@@ -368,10 +369,11 @@ function openFan(k) { fanK = k; $('#fan').hidden = false; renderFan(true); }
 function renderFan(first) {
   const st = stacks[fanK]; if (!st) { closeFan(); return; }
   const f = $('#fan'), sx = first ? 0 : $('#strip')?.scrollLeft || 0, items = st.order.map(byId);
-  f.innerHTML = `<div class="fanhead"><input class="fname" id="fname" value="${esc(st.name)}" maxlength="40" aria-label="Stack name"><small>${items.length} sheets · drag to reorder · click a sheet to go to it</small></div><div class="strip" id="strip">${items.map((s, i) => `<div class="fitem" draggable="true" data-id="${s.id}">${sheet(s)}<div class="frow"><span>${i === 0 ? 'Top' : i + 1}</span><button class="btn" data-pull="${s.id}">Pull out of stack</button></div></div>`).join('')}</div><div class="fanbar"><button class="btn" id="prev">← Previous</button><button class="btn" id="next">Next →</button><button class="btn" id="close" style="margin-left:auto">Done</button></div>`;
+  f.innerHTML = `<div class="fanhead"><input class="fname" id="fname" value="${esc(st.name)}" maxlength="40" aria-label="Stack name"><small>${items.length} sheets · drag to reorder · click a sheet to go to it</small></div><div class="strip" id="strip">${items.map((s, i) => `<div class="fitem" draggable="true" data-id="${s.id}">${sheet(s)}<div class="frow"><span>${i === 0 ? 'Top' : i + 1}</span><button class="btn" data-pull="${s.id}">Pull out of stack</button></div></div>`).join('')}</div><div class="fanbar"><button class="btn" id="prev">← Previous</button><button class="btn" id="next">Next →</button><button class="btn" id="fanmat" style="margin-left:auto">${fanK === matStack ? 'Let go of the focus mat' : 'Give this stack the focus mat'}</button><button class="btn" id="close">Done</button></div>`;
   const strip = $('#strip'), step = (d) => strip.scrollBy({ left: d * strip.clientWidth * 0.6, behavior: 'smooth' });
   strip.scrollLeft = sx;
   $('#prev').onclick = () => step(-1); $('#next').onclick = () => step(1); $('#close').onclick = closeFan;
+  $('#fanmat').onclick = () => takeMat(fanK === matStack ? null : fanK);
   const fn = $('#fname'); fn.onchange = () => { rename(fanK, fn.value); render(); }; fn.onkeydown = (e) => { if (e.key === 'Enter') fn.blur(); };
   f.onclick = (e) => {
     const p = e.target.closest('[data-pull]');
@@ -453,8 +455,7 @@ view.addEventListener('pointerup', (e) => {
   document.querySelectorAll('.target').forEach((t) => t.classList.remove('target'));
   if (overMatAt(e.clientX, e.clientY)) { // dropped on the focus mat: put it (or the whole stack) on the mat, leave the desk as it was
     $('#mat').classList.remove('drop');
-    const ids = g.whole ? stacks[g.pile].order : [g.id];
-    matSend({ type: 'mat-add', ids }); toast(ids.length > 1 ? `Put ${Math.min(ids.length, cfg.peekCount)} sheets on the focus mat.` : `Put "${byId(ids[0]).t}" on the focus mat.`);
+    if (g.whole) takeMat(g.pile); else matAdd([g.id]);
     render(); if (needSync) { needSync = false; syncSoon(); } return;
   }
   const t = dropTarget(e, g), x = parseFloat(g.el.style.left), y = parseFloat(g.el.style.top);
@@ -477,24 +478,42 @@ view.addEventListener('pointercancel', () => { drag = null; document.body.classL
 // keep in step with the browser
 for (const ev of ['onCreated', 'onRemoved', 'onActivated', 'onMoved', 'onAttached', 'onDetached']) api.tabs[ev]?.addListener(syncSoon);
 api.tabs.onUpdated.addListener((id, ch) => { if (ch.title || ch.status === 'complete' || 'audible' in ch || ch.mutedInfo || 'discarded' in ch || ch.favIconUrl) syncSoon(); });
-api.runtime.onMessage.addListener((m) => { if (m?.type === 'bite') syncSoon(); });
+api.runtime.onMessage.addListener((m) => { if (m?.type === 'bite') syncSoon(); if (m?.type === 'open-focus') askFocus(); });
 
 api.storage.onChanged?.addListener((ch) => {
   if (ch.settings) { cfg = { ...DEFAULTS, ...ch.settings.newValue }; applyLook(); }
   if (ch.essSites) { essSites = ch.essSites.newValue || []; render(); }
+  if (ch.matStack) { matStack = ch.matStack.newValue || null; render(); if (!$('#fan').hidden) renderFan(); }
   if (ch.mat && !drag) { matIds = ch.mat.newValue || []; render(); if (!$('#fan').hidden) renderFan(); }
 });
 
 // ---------- focus mat ----------
 const matSend = (msg) => api.runtime.sendMessage(msg).catch(() => {});
 const overMatAt = (x, y) => { const r = $('#mat').getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+// Put sheets on the mat. While a stack owns the mat, they join that stack instead.
+function matAdd(ids) {
+  const st = matStack && stacks[matStack];
+  if (!st) { matSend({ type: 'mat-add', ids }); toast(ids.length > 1 ? `Put ${Math.min(ids.length, cfg.peekCount)} sheets on the focus mat.` : `Put "${byId(ids[0])?.t}" on the focus mat.`); return; }
+  ids.map(byId).filter(Boolean).forEach((s) => { if (s.st === matStack) return; pullFromStack(s); s.st = matStack; st.order.push(s.id); });
+  cleanStacks(); save(); render();
+  toast(ids.length > 1 ? `Added ${ids.length} sheets to "${st.name}" on your mat.` : `Added "${byId(ids[0])?.t}" to "${st.name}" on your mat.`);
+}
+// A stack takes the whole mat (key) or lets go (null).
+async function takeMat(key) {
+  await saveNow(); // the background reads the stack from storage
+  matSend({ type: 'mat-stack', key });
+  toast(key ? `"${stacks[key]?.name}" has the focus mat now. Only its sheets show until you let go.` : 'Let go of the focus mat. Your recent tabs are back on it.');
+}
 function renderMat() {
-  const box = $('#mat'), items = matIds.map(byId).filter(Boolean);
-  box.innerHTML = `<button class="mathandle" id="mathandle" aria-expanded="${box.classList.contains('open')}"><b>Focus mat</b><span>${items.length}/${cfg.peekCount}</span></button>
-    <div class="matpanel"><div class="mathead"><h2>Focus mat <small>${items.length} of ${cfg.peekCount}</small></h2><button class="btn" id="matsleep" ${items.length ? '' : 'disabled'} title="Alt+Shift+S">Sleep all</button></div>
-    <p class="mathelp">${canHide && cfg.peek ? 'These are the tabs in your tab bar.' : 'Your working set.'} Drag a sheet here or press its mat button. Drag one out to take it off.</p>
+  const box = $('#mat'), items = matIds.map(byId).filter(Boolean), own = matStack && stacks[matStack];
+  const count = own ? `${items.length}` : `${items.length}/${cfg.peekCount}`;
+  box.innerHTML = `<button class="mathandle" id="mathandle" aria-expanded="${box.classList.contains('open')}"><b>${own ? esc(own.name) : 'Focus mat'}</b><span>${count}</span></button>
+    <div class="matpanel"><div class="mathead"><h2>${own ? esc(own.name) : 'Focus mat'} <small>${own ? `${items.length} sheets` : `${items.length} of ${cfg.peekCount}`}</small></h2><button class="btn" id="matsleep" ${items.length ? '' : 'disabled'} title="Alt+Shift+S">Sleep all</button></div>
+    ${own ? `<p class="mathelp">Only this stack is on your mat. Closed tabs aren't replaced, and sheets you add here join the stack.</p><button class="btn" id="matletgo">Let go of the mat</button>` : ''}
+    <p class="mathelp">${canHide && cfg.peek ? 'These are the tabs in your tab bar.' : 'Your working set.'} Drag a sheet here or press its mat button. ${own ? '' : 'Shift + drag a stack here to give it the whole mat. '}Drag one out to take it off.</p>
     <div class="matlist">${items.map((s) => `<div class="matitem" data-mid="${s.id}">${sheet(s)}</div>`).join('') || '<p class="mathelp">Empty. Drop sheets here.</p>'}</div></div>`;
   $('#mathandle').onclick = () => { box.classList.toggle('open'); renderMat(); };
+  $('#matletgo')?.addEventListener('click', () => takeMat(null));
   $('#matsleep').onclick = () => { matSend({ type: 'mat-sleep' }); toast('Put the focus mat to sleep. Those tabs went back to the desk and the next ones took their place.'); };
 }
 // drag a sheet off the mat to take it off
@@ -528,6 +547,11 @@ function openFocus() {
     <div class="frow"><button class="btn go" type="submit">Find my sheets</button><button class="btn" type="button" data-fclose>Cancel</button></div></form></div>`;
   const i = $('#fq'); i.value = lastFocus; i.focus(); i.select();
   $('#fform').onsubmit = (e) => { e.preventDefault(); const v = i.value.trim(); if (v) runFocus(v); };
+}
+// From the toolbar icon's menu or Alt+Shift+F.
+function askFocus() {
+  if (!cfg.aiOn) { toast('Turn on AI in Settings (gear, bottom) to use Focus.'); return; }
+  closeFan(); openFocus();
 }
 function closeFocus() { focusRun++; $('#focus').hidden = true; }
 $('#focus').addEventListener('click', (e) => { if (e.target.id === 'focus' || e.target.closest('[data-fclose]')) closeFocus(); });
@@ -570,15 +594,14 @@ function showPicks(focus, res, run) {
     const name = $('#fname').value.trim().slice(0, 40) || focus.slice(0, 40);
     if (!ids.length) { toast('Tick at least one sheet.'); return; }
     closeFocus();
-    matSend({ type: 'mat-add', ids: ids.slice(0, cfg.peekCount) });
-    if (ids.length === 1) { toast(`Only one sheet, so no stack. Put "${byId(ids[0]).t}" on your focus mat.`); return; }
+    if (ids.length === 1) { matAdd(ids); return; }
     ids.forEach((id) => pullFromStack(byId(id)));
     cleanStacks();
     const k = 'f' + Date.now(), [x, y] = slots(1)[0];
     stacks[k] = { name, order: ids, x, y };
     ids.forEach((id) => (byId(id).st = k));
-    save(); setMode('desk');
-    toast(`Made "${name}" with ${ids.length} sheets and put ${Math.min(ids.length, cfg.peekCount)} on your focus mat.`);
+    setMode('desk');
+    takeMat(k).then(() => toast(`Made "${name}" with ${ids.length} sheets. It has your focus mat now.`));
   };
 }
 
@@ -594,4 +617,5 @@ document.addEventListener('keydown', (e) => { if (e.key === '/' && !e.target.mat
 
 getSettings(api).then((s) => { cfg = s; applyLook(); })
   .then(() => sync(true))
+  .then(() => { if (new URLSearchParams(location.search).has('focus')) { history.replaceState(null, '', location.pathname); askFocus(); } })
   .then(() => api.runtime.sendMessage({ type: 'backfill' }).catch(() => {}));
