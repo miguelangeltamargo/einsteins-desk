@@ -59,7 +59,7 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
   - [ ] Check whether Zen/Firefox fills `referringVisitId` in history visits; if so, use it to rebuild trails from history.
   - [ ] A visual map of the trail on the desk.
   - [x] Background map: every 5 min and after each read, new visits go to the GPU in one batch for embeddings; suggestions are cached so a new tab opens instantly.
-  - [ ] **Optional:** a mapping service on the server that stores the trail and builds the map there (needed for sync across devices). Decision pending: browser-only vs server-stored trail.
+  - [x] Decision (Dec 10): for the beta the trail stays in the browser; the GPU only computes embeddings. Sync across devices comes soon after, as end-to-end encrypted sync (see **Secure sync** below).
   - [ ] Chrome: "Set my focus…" on the toolbar icon (Chrome uses `contextMenus`, not `menus`).
 - [ ] FigJam board of the AI flows (needs the Figma connector)
 - [ ] **AI summaries** (opt-in, part of full mode). A short summary per sheet and per stack ("what was I doing here?"). Could also produce a lighter text "render" of a sheet that needs less memory than an image. Decide: on-device model vs API, privacy, cost, memory.
@@ -74,6 +74,16 @@ Little things on the desk to play with while thinking. Each one optional, off by
 - [ ] Gyroscope / fidget spinner with selectable skins.
 - [ ] Einstein bobblehead sticking out his tongue: nudge it and it wobbles.
 - [ ] More ideas to come.
+
+## Secure sync (soon after the beta)
+Your trail and map on every device, without the server ever being able to read them. This is **end-to-end encrypted sync**, not federated learning.
+- [ ] **GPU forgets text:** the model server computes embeddings and drops the page text right away. No logs of request bodies.
+- [ ] **Encrypt in the browser:** the trail, page snippets and embeddings are encrypted on the device before upload, with a key that only exists on your devices (e.g. derived from a passphrase with a slow KDF like Argon2/PBKDF2, or a device key shared by QR code).
+- [ ] **Embeddings count as private data.** They can often be turned back into roughly the original text, so they are encrypted like everything else, never uploaded in the clear.
+- [ ] **Server = encrypted mailbox:** stores and relays only ciphertext blobs (per user, versioned) between devices. Even if it's hacked, it can't read them.
+- [ ] **Map math stays on the device** after decrypting (it's cheap: vectors are 256 numbers each). The GPU only ever sees text that needs embedding, one batch at a time.
+- [ ] **Paid tier ties:** user accounts, key recovery (recovery code; lose passphrase + code = data gone, said plainly), "delete everything" that wipes the server copy, export.
+- [ ] Privacy policy and store forms updated before it ships.
 
 ## Model server
 - [x] Ollama on the Windows PC (GTX 1080, CUDA), qwen3.5:4b + qwen3-embedding:0.6b, starts at boot, behind Cloudflare Access at `ai.cloudstructured.com`.
