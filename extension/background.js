@@ -1,6 +1,6 @@
 // Captures a small "bite" (the top of the page) for each tab and stores it.
 // Works in Firefox/Zen, Chrome-family browsers and Safari.
-import { getBite, putBite, deleteBite, allBites, getText, putText, deleteText, allTexts, clearTexts } from './db.js';
+import { getBite, putBite, deleteBite, allBites, getText, putText, deleteText, allTexts, clearTexts, putVisit, clearVisits, recentVisits, trimVisits } from './db.js';
 import { getSettings } from './settings.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
@@ -85,6 +85,55 @@ async function backfillTexts() {
     if (!t.discarded && readable(t.url) && (!r || r.url !== t.url)) textQ = textQ.then(() => saveText(t)).catch(() => {});
   }
   return textQ;
+}
+
+// ---- trail (AI only) -----------------------------------------------------------
+// Logs the pages you actually read (20 s or more in front of you) and where you came
+// from, for "where your thinking is going" suggestions on the new tab page.
+// `cur` is the page in front of you right now. It's kept in session storage because
+// the background can be unloaded between events.
+const MIN_DWELL = 20000;
+const sess = api.storage.session ?? null;
+let cur = null;
+const getCur = async () => cur ?? (sess ? (await sess.get('trailCur')).trailCur ?? null : null);
+const setCur = (c) => { cur = c; return sess?.set({ trailCur: c }); };
+let trailQ = Promise.resolve();
+
+// Close the current page's visit (log it if it was read) and start the next one.
+// next: { tabId, url, title, from, via } or null (browser lost focus).
+function trailStep(next) {
+  trailQ = trailQ.then(async () => {
+    const prev = await getCur(), now = Date.now();
+    if (prev && !(next && prev.tabId === next.tabId && prev.url === next.url)) {
+      const dwell = now - prev.start;
+      if (dwell >= MIN_DWELL && readable(prev.url) && (await getSettings(api)).aiOn) {
+        const [last] = await recentVisits(1);
+        if (last && last.url === prev.url && now - (last.at + last.dwell) < 5 * 60000) { // came straight back: same visit
+          last.dwell += dwell; await putVisit(last);
+        } else {
+          const t = await getText(prev.tabId).catch(() => null);
+          let d = ''; try { d = new URL(prev.url).hostname.replace(/^www\./, ''); } catch {}
+          await putVisit({ url: prev.url, title: prev.title, d, text: t?.url === prev.url ? t.text.slice(0, 500) : '', at: prev.start, dwell, from: prev.from || '', via: prev.via || '' });
+          await trimVisits();
+        }
+      }
+    } else if (prev && next) return; // same page: keep its start time
+    await setCur(next ? { ...next, start: now } : null);
+  }).catch((e) => console.warn('trail', e));
+}
+const fresh = new Set(); // tabs created but not visited yet
+async function trailTo(tab, via) {
+  if (!tab || tab.incognito) return;
+  const prev = await getCur();
+  let from = prev?.url || '';
+  if (via === 'switched' && fresh.has(tab.id)) {
+    // First visit to a tab opened from another one: it came from that page.
+    fresh.delete(tab.id);
+    const opener = tab.openerTabId != null ? await api.tabs.get(tab.openerTabId).catch(() => null) : null;
+    if (opener) { from = opener.url; via = 'opened'; }
+  }
+  if (!readable(from) || from === tab.url) from = ''; // came from a new tab page, the desk, etc.
+  trailStep({ tabId: tab.id, url: tab.url, title: tab.title, from, via });
 }
 
 async function capture(tabId) {
@@ -274,8 +323,8 @@ menus?.onClicked.addListener(async (info, tab) => {
 });
 
 // ---- events ------------------------------------------------------------------
-api.tabs.onActivated.addListener(({ tabId }) => { schedule(tabId); markOut(tabId, false).then(() => matUpdate(toFront(tabId))); });
-api.tabs.onCreated.addListener((t) => matUpdate(toFront(t.id)));
+api.tabs.onActivated.addListener(({ tabId }) => { api.tabs.get(tabId).then((t) => trailTo(t, 'switched')).catch(() => {}); schedule(tabId); markOut(tabId, false).then(() => matUpdate(toFront(tabId))); });
+api.tabs.onCreated.addListener((t) => { fresh.add(t.id); matUpdate(toFront(t.id)); });
 api.tabs.onRemoved.addListener(() => matUpdate());
 api.storage.onChanged.addListener((ch) => {
   if (ch.matStack) return void matUpdate(); // a stack took or left the mat
@@ -287,11 +336,13 @@ api.storage.onChanged.addListener((ch) => {
   matUpdate();
   const was = !!ch.settings.oldValue?.aiOn, on = !!ch.settings.newValue?.aiOn;
   if (on && !was) backfillTexts();
-  if (!on && was) clearTexts().catch(() => {}); // turning AI off forgets the page text
+  if (!on && was) { clearTexts().catch(() => {}); clearVisits().catch(() => {}); setCur(null); } // turning AI off forgets page text and the trail
 });
 api.runtime.onStartup?.addListener(() => { setupMenus(); matUpdate(); });
 api.runtime.onInstalled?.addListener(() => { setupMenus(); matUpdate(); });
 api.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (change.url && tab.active) trailTo(tab, 'link'); // followed a link (or typed an address) in the tab you're on
+  if (change.title && tab.active) getCur().then((c) => { if (c && c.tabId === tabId && c.url === tab.url) setCur({ ...c, title: tab.title }); });
   if (change.status === 'complete' && (tab.active || canCaptureAnyTab)) schedule(tabId, 900);
 });
 api.tabs.onRemoved.addListener((tabId) => { deleteBite(tabId).catch(() => {}); deleteText(tabId).catch(() => {}); });
@@ -329,4 +380,10 @@ api.runtime.onMessage.addListener((msg) => {
     });
   }
   if (msg?.type === 'sleep-tab') api.tabs.get(msg.id).then(sleepTab).catch(() => {});
+});
+
+// Leaving the browser ends the current visit; coming back starts one on the active tab.
+api.windows?.onFocusChanged?.addListener((wid) => {
+  if (wid === api.windows.WINDOW_ID_NONE) { trailStep(null); return; }
+  api.tabs.query({ active: true, windowId: wid }).then(([t]) => t && trailTo(t, 'switched')).catch(() => {});
 });

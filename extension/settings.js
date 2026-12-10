@@ -13,6 +13,7 @@ export const DEFAULTS = {
   aiEndpoint: 'http://localhost:11434',  // Ollama server; localhost = SSH tunnel to the model PC while testing
   aiChatModel: 'qwen3.5:4b',
   aiEmbedModel: 'qwen3-embedding:0.6b',
+  aiHistory: false,     // also suggest from browsing history (asks for the history permission when turned on)
 };
 
 export async function getSettings(api) {

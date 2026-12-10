@@ -53,7 +53,9 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
   - [x] A stack can own the focus mat (`matStack`): mat = that stack only, no size limit, no refill from recent tabs; sheets added to the mat join the stack. Focus stacks take the mat automatically. Shift+drag a stack onto the mat, or the button in the stack view. "Let go of the mat" goes back to normal.
   - [x] Focus from anywhere: Alt+Shift+F, or right-click the toolbar icon → "Set my focus…" (Firefox/Zen).
   - [ ] Step 2: visit log + "where you left off" recap.
-  - [ ] Thought map: visit trail + new tab page suggestions (design pending Miguel's OK).
+  - [x] Thought map v1: trail logging (pages read 20 s+, from/via, capped at 2,000, AI only) + new tab page (trail, Continue along your direction, You might have missed via MMR). History is an optional permission, off by default.
+  - [ ] Check whether Zen/Firefox fills `referringVisitId` in history visits; if so, use it to rebuild trails from history.
+  - [ ] A visual map of the trail on the desk.
 - [ ] FigJam board of the AI flows (needs the Figma connector)
 - [ ] **AI summaries** (opt-in, part of full mode). A short summary per sheet and per stack ("what was I doing here?"). Could also produce a lighter text "render" of a sheet that needs less memory than an image. Decide: on-device model vs API, privacy, cost, memory.
 - [ ] **Memory deep dive (Rust).** Beyond sleeping tabs + tiny bites: cache format, decoding only what's on screen, how aggressively to sleep tabs.
