@@ -14,7 +14,7 @@ Pictures are deleted when you close the tab. Removing the extension deletes all 
 
 ## What it does not do
 - No accounts, no analytics, no ads, no tracking.
-- Nothing is sent over the network. The extension makes no network requests.
+- Nothing is sent over the network, unless you turn on AI features (see below).
 - Nothing is sold or shared.
 
 ## Why it asks for these permissions
@@ -24,8 +24,8 @@ Pictures are deleted when you close the tab. Removing the extension deletes all 
 - **Tab hiding (Firefox/Zen only):** so the tab bar shows only the tabs on your focus mat.
 - **Menus (Firefox/Zen only):** for "Sleep tab" when you right-click a tab.
 
-## Future features
-Planned AI features will be opt-in and will talk only to a model server you choose and run yourself. This policy will be updated before any such feature ships.
+## AI features (opt-in, in testing)
+AI features are off by default. With them off, the extension makes no network requests. If you turn them on in Settings, the extension talks only to the model server address you enter there, a server you run yourself (for example Ollama on your own computer). It never talks to us or to any AI company. The "Test connection" button sends only fixed test text.
 
 ## Contact
 Open an issue on the project's GitHub page.

@@ -1,6 +1,7 @@
 // Einstein's Desk page: your real tabs as sheets. Ported from prototype/desk.html.
 import { allBites, clearBites } from './db.js';
 import { DEFAULTS, getSettings, saveSettings } from './settings.js';
+import { testConnection } from './ai.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
 const $ = (q) => document.querySelector(q), view = $('#view'), tools = $('#tools');
@@ -317,12 +318,26 @@ async function renderSettings() {
     <h3>Layout</h3>
     ${chk('showTitle', 'Show the title')}
     ${chk('showHelp', 'Show tips next to the buttons')}
-    ${chk('showFooter', 'Show the legend at the bottom')}`;
+    ${chk('showFooter', 'Show the legend at the bottom')}
+    <h3>AI <span class="tag">Testing</span></h3>
+    ${chk('aiOn', 'Use AI features', 'Talks only to the model server below, which you run yourself. Off = no network requests at all.')}
+    <label><span>Model server: <input type="text" data-k="aiEndpoint" value="${esc(cfg.aiEndpoint)}" spellcheck="false"></span></label>
+    <label><span>Chat model: <input type="text" data-k="aiChatModel" value="${esc(cfg.aiChatModel)}" spellcheck="false"></span></label>
+    <label><span>Embedding model: <input type="text" data-k="aiEmbedModel" value="${esc(cfg.aiEmbedModel)}" spellcheck="false"></span></label>
+    <button class="btn" id="aitest">Test connection</button>
+    <p class="stat" id="airesult"></p>`;
   $('#setclose').onclick = toggleSettings;
+  $('#aitest').onclick = async () => {
+    const out = $('#airesult');
+    out.textContent = 'Testing…';
+    await saveSettings(api, cfg); // a field edited just before the click must be saved before ai.js reads it
+    try { const r = await testConnection(); out.textContent = (r.ok ? '✓ ' : '✗ ') + r.msg; }
+    catch (e) { out.textContent = '✗ ' + e.message; }
+  };
   $('#clearpics').onclick = async () => { await clearBites(); toast('Cleared saved pictures. They come back as you visit tabs.'); sync(false); renderSettings(); };
   box.onchange = (e) => {
     const k = e.target.dataset.k; if (!k) return;
-    cfg[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? Math.max(3, Math.min(30, +e.target.value || 8)) : e.target.value;
+    cfg[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? Math.max(3, Math.min(30, +e.target.value || 8)) : e.target.value.trim();
     saveSettings(api, cfg); applyLook(); render();
   };
 }

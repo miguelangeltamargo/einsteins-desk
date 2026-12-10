@@ -22,7 +22,9 @@ body:not(.footer) .note{display:none}
 #settings label{display:flex;gap:10px;align-items:flex-start;padding:8px 0;cursor:pointer;line-height:1.35}
 #settings label small{display:block;color:var(--mute);font-size:13px}
 #settings input[type=checkbox],#settings input[type=radio]{width:18px;height:18px;margin:1px 0 0;accent-color:var(--acc);flex:none}
-#settings input[type=number]{width:64px;font:15px system-ui,sans-serif;padding:4px 6px;border-radius:6px;border:1px solid #ffffff40;background:#0e1814;color:#fff}
+#settings input[type=number],#settings input[type=text]{width:64px;font:15px system-ui,sans-serif;padding:4px 6px;border-radius:6px;border:1px solid #ffffff40;background:#0e1814;color:#fff}
+#settings input[type=text]{width:100%;margin-top:4px;font-family:ui-monospace,monospace;font-size:13px}
+#settings label span:has(>input[type=text]){flex:1}
 #settings .off{opacity:.5;cursor:not-allowed}
 #settings .tag{font-size:11px;font-weight:600;background:#ffffff1f;border-radius:5px;padding:1px 6px;margin-left:6px;color:var(--ink)}
 #settings .stat{color:var(--mute);font-size:13px;margin:4px 0 10px}
