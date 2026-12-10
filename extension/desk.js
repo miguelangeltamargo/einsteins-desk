@@ -368,7 +368,10 @@ async function renderSettings() {
   $('#cleartrail').onclick = async () => { await clearVisits(); toast('Cleared your trail.'); renderSettings(); };
   $('#clearpics').onclick = async () => { await clearBites(); toast('Cleared saved pictures. They come back as you visit tabs.'); sync(false); renderSettings(); };
   box.querySelectorAll('[data-reset]').forEach((b) => (b.onclick = () => { b.dataset.reset.split(',').forEach((k) => (cfg[k] = DEFAULTS[k])); saveSettings(api, cfg); applyLook(); renderSettings(); }));
-  box.oninput = (e) => { if (e.target.type === 'color') { cfg[e.target.dataset.k] = e.target.value; applyLook(); } }; // live preview while picking
+  // Live preview while picking. Update the swatch in place: rebuilding the panel would swap out
+  // the input the open color picker is attached to, and later picks would go nowhere.
+  const paint = (row) => { const [a, b] = row.querySelectorAll('input[type=color]'); row.querySelector('.swatch').style.background = `linear-gradient(135deg,${a.value},${b.value})`; };
+  box.oninput = (e) => { if (e.target.type === 'color') { cfg[e.target.dataset.k] = e.target.value; applyLook(); paint(e.target.closest('.gradrow')); } };
   box.onchange = (e) => {
     const k = e.target.dataset.k; if (!k) return;
     if (k === 'aiHistory') { // the permission prompt has to come straight from your click
@@ -380,7 +383,7 @@ async function renderSettings() {
     }
     cfg[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? Math.max(3, Math.min(30, +e.target.value || 8)) : e.target.value.trim();
     saveSettings(api, cfg); applyLook(); render();
-    if (k === 'aiOn' || e.target.type === 'color') renderSettings(); // un-grey the AI-only switches; update swatches
+    if (k === 'aiOn') renderSettings(); // un-grey the AI-only switches
   };
 }
 function toggleSettings() {
