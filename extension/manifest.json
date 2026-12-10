@@ -20,6 +20,9 @@
   "host_permissions": [
     "<all_urls>"
   ],
+  "optional_permissions": [
+    "history"
+  ],
   "background": {
     "service_worker": "background.js",
     "scripts": [
@@ -34,6 +37,9 @@
       "32": "icons/icon-32.png",
       "48": "icons/icon-48.png"
     }
+  },
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
   },
   "commands": {
     "open-desk": {

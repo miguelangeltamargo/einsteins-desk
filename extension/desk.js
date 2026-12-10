@@ -1,5 +1,5 @@
 // Einstein's Desk page: your real tabs as sheets. Ported from prototype/desk.html.
-import { allBites, clearBites, allTexts } from './db.js';
+import { allBites, clearBites, allTexts, recentVisits, clearVisits } from './db.js';
 import { DEFAULTS, getSettings, saveSettings } from './settings.js';
 import { testConnection, focusStack } from './ai.js';
 
@@ -296,6 +296,7 @@ function closePreview() { $('#pv').hidden = true; }
 // ---------- settings ----------
 async function renderSettings() {
   const bites = await allBites().catch(() => []);
+  const trailN = (await recentVisits().catch(() => [])).length;
   const kb = Math.round(bites.reduce((n, b) => n + (b.blob?.size || 0), 0) / 1024);
   const box = $('#settings');
   const chk = (k, label, sub = '', dis = false) => `<label class="${dis ? 'off' : ''}"><input type="checkbox" data-k="${k}" ${cfg[k] ? 'checked' : ''} ${dis ? 'disabled' : ''}><span>${label}${sub ? `<small>${sub}</small>` : ''}</span></label>`;
@@ -327,7 +328,11 @@ async function renderSettings() {
     <label><span>Chat model: <input type="text" data-k="aiChatModel" value="${esc(cfg.aiChatModel)}" spellcheck="false"></span></label>
     <label><span>Embedding model: <input type="text" data-k="aiEmbedModel" value="${esc(cfg.aiEmbedModel)}" spellcheck="false"></span></label>
     <button class="btn" id="aitest">Test connection</button>
-    <p class="stat" id="airesult"></p>`;
+    <p class="stat" id="airesult"></p>
+    <h3>Your trail <span class="tag">AI</span></h3>
+    <p class="stat">While AI is on, the pages you read for 20 seconds or more are remembered (only here, the last ${(2000).toLocaleString()}) so a new tab can show where your thinking is heading. ${trailN} pages so far.</p>
+    ${chk('aiHistory', 'Also suggest from my browsing history', 'Off by default. Asks the browser for history access when you turn it on, and gives it back when you turn it off.', !cfg.aiOn)}
+    <button class="btn" id="cleartrail">Clear my trail</button>`;
   $('#setclose').onclick = toggleSettings;
   $('#aitest').onclick = async () => {
     const out = $('#airesult');
@@ -336,9 +341,17 @@ async function renderSettings() {
     try { const r = await testConnection(); out.textContent = (r.ok ? '✓ ' : '✗ ') + r.msg; }
     catch (e) { out.textContent = '✗ ' + e.message; }
   };
+  $('#cleartrail').onclick = async () => { await clearVisits(); toast('Cleared your trail.'); renderSettings(); };
   $('#clearpics').onclick = async () => { await clearBites(); toast('Cleared saved pictures. They come back as you visit tabs.'); sync(false); renderSettings(); };
   box.onchange = (e) => {
     const k = e.target.dataset.k; if (!k) return;
+    if (k === 'aiHistory') { // the permission prompt has to come straight from your click
+      const want = e.target.checked;
+      (want ? api.permissions.request({ permissions: ['history'] }) : api.permissions.remove({ permissions: ['history'] }))
+        .then((ok) => { cfg.aiHistory = want && ok; saveSettings(api, cfg); if (want && !ok) renderSettings(); })
+        .catch(() => { cfg.aiHistory = false; saveSettings(api, cfg); renderSettings(); });
+      return;
+    }
     cfg[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? Math.max(3, Math.min(30, +e.target.value || 8)) : e.target.value.trim();
     saveSettings(api, cfg); applyLook(); render();
   };

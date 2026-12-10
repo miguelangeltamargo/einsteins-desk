@@ -22,12 +22,19 @@ Pictures are deleted when you close the tab. Removing the extension deletes all 
 - **Scripting:** to check how far a page is scrolled, so the picture shows the top of the page.
 - **Storage:** to keep your desk layout and settings.
 - **Tab hiding (Firefox/Zen only):** so the tab bar shows only the tabs on your focus mat.
-- **Menus (Firefox/Zen only):** for "Sleep tab" when you right-click a tab.
+- **Menus (Firefox/Zen only):** for "Sleep tab" when you right-click a tab, and "Set my focus" on the toolbar icon.
+- **History (optional, off by default):** only if you turn on history suggestions.
 
 ## AI features (opt-in, in testing)
 AI features are off by default. With them off, the extension makes no network requests. If you turn them on in Settings, the extension talks only to the model server address you enter there, a server you run yourself (for example Ollama on your own computer). It never talks to us or to any AI company. The "Test connection" button sends only fixed test text.
 
 While AI is on, the extension also keeps a short text snippet of each open page (its description, headings and first lines, under 1 KB) in your browser's local storage, so the model can tell what each tab is about. When you use the focus prompt, it sends your focus text and the titles, sites and snippets of your open tabs to your model server. Turning AI off deletes the saved snippets.
+
+While AI is on, the extension also keeps your **trail**: the pages you read for 20 seconds or more (address, title, snippet, how long, and which page you came from), the last 2,000 at most, in your browser's local storage. The new tab page uses it to suggest where to go next. Turning AI off deletes it, and Settings has a "Clear my trail" button.
+
+**Browsing history** is never read unless you turn on "Also suggest from my browsing history" in Settings. Only then does the extension ask the browser for history access, and turning the switch off gives that access back.
+
+The extension replaces the new tab page with its own. With AI off, that page shows nothing but a button to open the desk.
 
 ## Contact
 Open an issue on the project's GitHub page.
