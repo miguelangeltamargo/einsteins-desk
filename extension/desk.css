@@ -228,3 +228,9 @@ body.mat-bottom .matlist{grid-column:2;grid-row:1/span 4;flex-direction:row;over
 body.mat-bottom .matlist .sheet{--s:.62}
 body.mat-bottom.drag #mat:not(.open) .mathandle{padding:22px 60px;min-height:0;min-width:420px}
 body.mat-bottom #toast{bottom:64px}
+
+/* peek button on every sheet (desk, grid, stack view, mat) */
+.act.pk{opacity:0;transition:opacity .15s}
+.sheet:hover .act.pk,.act.pk:focus-visible{opacity:1}
+.pvbox .acts{display:none}
+@media(hover:none){.act.pk{opacity:1}}
