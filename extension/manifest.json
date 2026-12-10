@@ -42,6 +42,12 @@
       },
       "description": "Open the desk"
     },
+    "focus": {
+      "suggested_key": {
+        "default": "Alt+Shift+F"
+      },
+      "description": "Set your focus: gather the tabs for what you're working on into a stack (AI)"
+    },
     "sleep-mat": {
       "suggested_key": {
         "default": "Alt+Shift+S"
