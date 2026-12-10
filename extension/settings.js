@@ -17,6 +17,8 @@ export const DEFAULTS = {
   trail: true,          // remember pages you read (only on this computer) for the new tab page; works without AI
   aiOn: false,          // off by default: with it off the extension makes no network requests
   aiEndpoint: 'http://localhost:11434',  // Ollama server; localhost = SSH tunnel to the model PC while testing
+  aiKeyId: '',          // Cloudflare Access service token for a server behind Access (e.g. https://ai.cloudstructured.com);
+  aiKeySecret: '',      // both empty = send no key (localhost / SSH tunnel). Stored only in this browser.
   aiChatModel: 'qwen3.5:4b',
   aiEmbedModel: 'qwen3-embedding:0.6b',
   aiHistory: false,     // also suggest from browsing history (asks for the history permission when turned on)

@@ -353,6 +353,8 @@ async function renderSettings() {
     <section class="sg"><h3>AI <span class="tag">Testing</span></h3>
     ${chk('aiOn', 'Use AI features', 'Talks only to the model server below, which you run yourself. Off = no network requests at all.' + (needsDataConsent ? ' Firefox will ask you to allow sending page content and browsing activity to it.' : ''))}
     <label><span>Model server: <input type="text" data-k="aiEndpoint" value="${esc(cfg.aiEndpoint)}" spellcheck="false"></span></label>
+    <label><span>Access key ID: <input type="text" data-k="aiKeyId" value="${esc(cfg.aiKeyId)}" spellcheck="false" autocomplete="off" placeholder="only for a server behind Cloudflare Access"></span></label>
+    <label><span>Access key secret: <input type="password" data-k="aiKeySecret" value="${esc(cfg.aiKeySecret)}" spellcheck="false" autocomplete="off"></span></label>
     <label><span>Chat model: <input type="text" data-k="aiChatModel" value="${esc(cfg.aiChatModel)}" spellcheck="false"></span></label>
     <label><span>Embedding model: <input type="text" data-k="aiEmbedModel" value="${esc(cfg.aiEmbedModel)}" spellcheck="false"></span></label>
     <button class="btn" id="aitest">Test connection</button>
