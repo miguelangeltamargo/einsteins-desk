@@ -33,7 +33,7 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
 - [ ] **Blank empty tab in Zen's tab list:** likely a Zen folder or split view whose tabs we hid (the group box stays). Fixed by leaving grouped tabs alone; confirm in Zen.
 - [ ] Sleep button on Zen's tab itself: extensions can't touch the tab bar. Possible later as an optional Zen mod (Sine / userChrome.js) that calls the extension.
 - [x] Icons; per-browser builds (`./build.sh` → dist/); privacy policy; publishing guide in docs/store.md
-- [ ] Publish: AMO self-distributed first, then listings. Needs a public privacy policy URL, screenshots, Xcode for Safari
+- [ ] Publish: AMO self-distributed first, then listings (Firefox → Chrome → Safari). Usable by everyone without AI first. Listing needs: a public privacy policy URL, a support email, screenshots, Xcode for the Safari port.
 - [ ] **Local stats (opt-in, nothing leaves the machine).** A "Stats" section in Settings with export (JSON) and delete.
   - Performance: picture save time and size, total storage, desk load time with N tabs
   - Usage: mat adds, Sleep all, searches, stacks made, going to tabs from the desk vs. the tab bar
@@ -58,10 +58,13 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
   - [x] Thought map v1: trail logging (pages read 20 s+, from/via, capped at 2,000, AI only) + new tab page (trail, Continue along your direction, You might have missed via MMR). History is an optional permission, off by default.
   - [ ] Check whether Zen/Firefox fills `referringVisitId` in history visits; if so, use it to rebuild trails from history.
   - [ ] A visual map of the trail on the desk.
+  - [x] Background map: every 5 min and after each read, new visits go to the GPU in one batch for embeddings; suggestions are cached so a new tab opens instantly.
+  - [ ] **Optional:** a mapping service on the server that stores the trail and builds the map there (needed for sync across devices). Decision pending: browser-only vs server-stored trail.
+  - [ ] Chrome: "Set my focus…" on the toolbar icon (Chrome uses `contextMenus`, not `menus`).
 - [ ] FigJam board of the AI flows (needs the Figma connector)
 - [ ] **AI summaries** (opt-in, part of full mode). A short summary per sheet and per stack ("what was I doing here?"). Could also produce a lighter text "render" of a sheet that needs less memory than an image. Decide: on-device model vs API, privacy, cost, memory.
 - [ ] **Memory deep dive (Rust).** Beyond sleeping tabs + tiny bites: cache format, decoding only what's on screen, how aggressively to sleep tabs.
-- [ ] **Appearance customization.** Desk colors, sheet style, and so on.
+- [ ] **Appearance customization.** Desk and mat gradients are done; still to come: sheet style, and so on.
 - [ ] Maybe redesign the stack view (currently one long sideways row).
 
 ## Fidget toys (roadmap, not started)
@@ -71,4 +74,13 @@ Little things on the desk to play with while thinking. Each one optional, off by
 - [ ] Gyroscope / fidget spinner with selectable skins.
 - [ ] Einstein bobblehead sticking out his tongue: nudge it and it wobbles.
 - [ ] More ideas to come.
+
+## Model server
+- [x] Ollama on the Windows PC (GTX 1080, CUDA), qwen3.5:4b + qwen3-embedding:0.6b, starts at boot, behind Cloudflare Access at `ai.cloudstructured.com`.
+- [ ] Move the model server to Ubuntu Server (dual boot) at the very end. Scripts in `server/` on the old `claude/llm-server-dual-boot-setup-b12a09` worktree.
+
+## Business (after the free version ships)
+- [ ] **Stronger UX/UI concept** before marketing to people with ADHD.
+- [ ] **Paid hosted AI server** people can buy: a gateway that checks keys, per-user accounts, billing. Until then: one Cloudflare Access service token per beta tester.
+- [ ] Revisit **federated learning** only for the paid, many-user version (learning from everyone's trails without collecting them centrally). Not needed for one user and one server.
 
