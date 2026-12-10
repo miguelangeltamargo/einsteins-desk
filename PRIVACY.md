@@ -27,7 +27,7 @@ Pictures are deleted when you close the tab. Removing the extension deletes all 
 - **History (optional, off by default):** only if you turn on history suggestions.
 
 ## AI features (opt-in, in testing)
-AI features are off by default. With them off, the extension makes no network requests. If you turn them on in Settings, the extension talks only to the model server address you enter there, a server you run yourself (for example Ollama on your own computer). It never talks to us or to any AI company. The "Test connection" button sends only fixed test text.
+AI features are off by default. With them off, the extension makes no network requests. If you turn them on in Settings, the extension talks only to the model server address you enter there, a server you run yourself (for example Ollama on your own computer). It never talks to us or to any AI company. The "Test connection" button sends only fixed test text. If your server sits behind Cloudflare Access, you can enter an access key (key ID and secret) in Settings. The key is stored only in your browser and sent only to that server address.
 
 While AI is on, the extension also keeps a short text snippet of each open page (its description, headings and first lines, under 1 KB) in your browser's local storage, so the model can tell what each tab is about. When you use the focus prompt, it sends your focus text and the titles, sites and snippets of your open tabs to your model server. Turning AI off deletes the saved snippets.
 

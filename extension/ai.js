@@ -20,14 +20,26 @@ async function call(path, body, timeoutMs = 60000) {
   if (!(await hasDataConsent())) throw new Error('Firefox isn\'t letting the extension send page data to your model server. Turn AI off and on again in Settings to allow it.');
   const base = String(s.aiEndpoint || '').trim().replace(/\/+$/, '');
   if (!/^https?:\/\//.test(base)) throw new Error('The model server address must start with http:// or https://');
+  // A server behind Cloudflare Access needs the service token on every request.
+  // Ollama itself has no passwords, so this key is what keeps strangers off the GPU.
+  const id = String(s.aiKeyId || '').trim(), secret = String(s.aiKeySecret || '').trim();
+  const headers = id && secret ? { 'CF-Access-Client-Id': id, 'CF-Access-Client-Secret': secret } : {};
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
+    // redirect: 'manual': Access answers a missing or wrong key by redirecting to its login
+    // page. Following it would hand us an HTML page instead of a clear "check your key".
     const res = await fetch(base + path, body
-      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal }
-      : { signal: ctl.signal });
-    // 403 here usually means the server's OLLAMA_ORIGINS doesn't allow extension pages.
-    if (!res.ok) throw new Error(`Server said ${res.status}${res.status === 403 ? ' (check OLLAMA_ORIGINS on the server)' : ''}: ${(await res.text().catch(() => '')).slice(0, 200)}`);
+      ? { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal, redirect: 'manual' }
+      : { headers, signal: ctl.signal, redirect: 'manual' });
+    if (res.type === 'opaqueredirect' || res.status === 401 || (res.status >= 300 && res.status < 400)) {
+      throw new Error(id && secret
+        ? 'The server turned down the access key. Check the key ID and secret in Settings.'
+        : 'This server needs an access key. Fill in the key ID and secret in Settings.');
+    }
+    // 403 from Ollama usually means OLLAMA_ORIGINS doesn't allow extension pages
+    // (or, behind a Cloudflare Tunnel, the tunnel isn't sending Host: localhost:11434).
+    if (!res.ok) throw new Error(`Server said ${res.status}${res.status === 403 ? ' (check OLLAMA_ORIGINS and the tunnel\'s Host header on the server)' : ''}: ${(await res.text().catch(() => '')).slice(0, 200)}`);
     return { json: await res.json(), s };
   } catch (e) {
     if (e.name === 'AbortError') throw new Error(`No answer after ${timeoutMs / 1000}s. Is the server (or SSH tunnel) running?`);
