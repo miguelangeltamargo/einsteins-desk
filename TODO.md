@@ -52,6 +52,7 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
   - [x] Build step 1: focus prompt (✦ Focus button when AI is on). Page snippets (`texts` store, AI only) → embeddings rank sheets → chat model keeps/drops the top 24 and names the stack → you tick sheets in/out → new stack + top sheets on the mat. Last focus saved in `focus` for the recap step.
   - [x] A stack can own the focus mat (`matStack`): mat = that stack only, no size limit, no refill from recent tabs; sheets added to the mat join the stack. Focus stacks take the mat automatically. Shift+drag a stack onto the mat, or the button in the stack view. "Let go of the mat" goes back to normal.
   - [x] Focus from anywhere: Alt+Shift+F, or right-click the toolbar icon → "Set my focus…" (Firefox/Zen).
+  - [x] Feedback batch (Dec 10): settings grouped by feature with a sticky header, click outside closes; mat along the bottom (or left, setting) with its own gradient; spread-out desk you can pan, growing as it fills (setting); desk gradient; ◆ button on every stack gives it the whole mat; Laurence J. Peter quote; mat refills the moment a tab closes.
   - [ ] Step 2: visit log + "where you left off" recap.
   - [x] Thought map v1: trail logging (pages read 20 s+, from/via, capped at 2,000, AI only) + new tab page (trail, Continue along your direction, You might have missed via MMR). History is an optional permission, off by default.
   - [ ] Check whether Zen/Firefox fills `referringVisitId` in history visits; if so, use it to rebuild trails from history.
@@ -61,3 +62,12 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
 - [ ] **Memory deep dive (Rust).** Beyond sleeping tabs + tiny bites: cache format, decoding only what's on screen, how aggressively to sleep tabs.
 - [ ] **Appearance customization.** Desk colors, sheet style, and so on.
 - [ ] Maybe redesign the stack view (currently one long sideways row).
+
+## Fidget toys (roadmap, not started)
+Little things on the desk to play with while thinking. Each one optional, off by default, and cheap on memory (CSS/canvas, no heavy assets).
+- [ ] Spinning globe: drag to spin, it slows down on its own.
+- [ ] Newton's cradle: drag an end ball up, let go, and it clacks back and forth.
+- [ ] Gyroscope / fidget spinner with selectable skins.
+- [ ] Einstein bobblehead sticking out his tongue: nudge it and it wobbles.
+- [ ] More ideas to come.
+

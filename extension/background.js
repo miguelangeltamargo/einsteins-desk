@@ -219,10 +219,12 @@ async function stackMat(key, tabs, cfg) {
   return st.order.filter((id) => matEligible(alive.get(id)) && !out.has(id));
 }
 
-function matUpdate(change) {
+// gone: a tab that is closing. Firefox still lists it in tabs.query() during onRemoved,
+// which kept the mat from refilling until the next tab switch.
+function matUpdate(change, gone) {
   matQ = matQ.then(async () => {
     const cfg = await getSettings(api);
-    const tabs = await api.tabs.query({});
+    const tabs = (await api.tabs.query({})).filter((t) => t.id !== gone);
     const alive = new Map(tabs.map((t) => [t.id, t]));
     const { matStack } = await api.storage.local.get('matStack');
     if (matStack) {
@@ -325,7 +327,7 @@ menus?.onClicked.addListener(async (info, tab) => {
 // ---- events ------------------------------------------------------------------
 api.tabs.onActivated.addListener(({ tabId }) => { api.tabs.get(tabId).then((t) => trailTo(t, 'switched')).catch(() => {}); schedule(tabId); markOut(tabId, false).then(() => matUpdate(toFront(tabId))); });
 api.tabs.onCreated.addListener((t) => { fresh.add(t.id); matUpdate(toFront(t.id)); });
-api.tabs.onRemoved.addListener(() => matUpdate());
+api.tabs.onRemoved.addListener((tabId) => matUpdate(null, tabId));
 api.storage.onChanged.addListener((ch) => {
   if (ch.matStack) return void matUpdate(); // a stack took or left the mat
   if (ch.desk && !ch.settings) { // stack sheets may have changed: only matters while a stack owns the mat

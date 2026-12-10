@@ -8,6 +8,11 @@ export const DEFAULTS = {
   peekCount: 8,
   matFull: true,        // when a sheet leaves the mat, the next most recent tab takes its place
   pinned: 'box',        // pinned / Zen Essential tabs: 'box' = own section, 'hide' = not shown
+  matSide: 'bottom',    // where the focus mat sits: 'bottom' or 'left'
+  deskPan: true,        // the desk is a space you can pan in every direction; it grows as it fills
+  showQuote: true,      // the quiet quote on the desk
+  deskC1: '#23392f', deskC2: '#1b2e26', // desk gradient (top → bottom)
+  matC1: '#14211b', matC2: '#0e1814',   // focus mat gradient
   mode: 'lean',         // 'lean' = top bite only; 'full' (coming) = scrollable sheets, summaries
   aiOn: false,          // off by default: with it off the extension makes no network requests
   aiEndpoint: 'http://localhost:11434',  // Ollama server; localhost = SSH tunnel to the model PC while testing
