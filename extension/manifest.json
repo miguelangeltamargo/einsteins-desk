@@ -15,7 +15,8 @@
     "storage",
     "scripting",
     "tabHide",
-    "menus"
+    "menus",
+    "alarms"
   ],
   "host_permissions": [
     "<all_urls>"

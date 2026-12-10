@@ -120,3 +120,24 @@ export async function thoughtMap({ onStep = () => {} } = {}) {
 
   return { focusText, trail: trail.slice(0, 6), cont, missed };
 }
+
+// ---- background mapping ------------------------------------------------------------
+// The background runs thoughtMap() every few minutes and after new reading, and keeps the
+// result here, so a new tab shows suggestions at once instead of waiting on the GPU.
+// Stored without vectors or page text: just what the new tab page draws.
+export const MAP_FRESH = 15 * 60000;
+const slim = (x) => ({ kind: x.kind, tabId: x.tabId, url: x.url, title: x.title, d: x.d, fav: x.fav, at: x.at, dwell: x.dwell });
+export async function cacheMap() {
+  const m = await thoughtMap();
+  const mapCache = { at: Date.now(), focusText: m.focusText, cont: (m.cont || []).map(slim), missed: (m.missed || []).map(slim), empty: !!m.empty };
+  await api.storage.local.set({ mapCache });
+  return mapCache;
+}
+// The cached map with tab states brought up to date (tabs close, sleep and wake in between).
+export async function cachedMap() {
+  const { mapCache } = await api.storage.local.get('mapCache');
+  if (!mapCache || Date.now() - mapCache.at > MAP_FRESH) return null;
+  const tabs = new Map((await api.tabs.query({})).filter((t) => readable(t.url)).map((t) => [t.url, t]));
+  const fix = (x) => { const t = tabs.get(x.url); return t ? { ...x, kind: t.discarded ? 'asleep' : 'open', tabId: t.id, fav: t.favIconUrl || x.fav } : { ...x, kind: x.kind === 'history' ? 'history' : 'read', tabId: undefined }; };
+  return { ...mapCache, cont: mapCache.cont.map(fix), missed: mapCache.missed.map(fix) };
+}

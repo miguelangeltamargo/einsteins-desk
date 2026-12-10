@@ -1,6 +1,6 @@
 // New tab page: your trail and where it might go next. Never opens anything by itself.
 import { getSettings } from './settings.js';
-import { thoughtMap, recentMap } from './trail.js';
+import { thoughtMap, recentMap, cachedMap } from './trail.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
 const $ = (q) => document.querySelector(q), out = $('#out');
@@ -31,8 +31,16 @@ async function show() {
   // With AI on, the full map; if the model server can't be reached, fall back to the plain one.
   let note = '';
   if (cfg.aiOn) {
-    try { m = await thoughtMap({ onStep: (s) => (out.innerHTML = `<p class="sub">${esc(s)}</p>`) }); }
-    catch (e) { note = `<p class="sub err">AI suggestions are off for now: ${esc(e.message)}</p>`; }
+    // The background keeps a fresh map ready; use it at once and let it refresh for next time.
+    const c = await cachedMap().catch(() => null);
+    if (c) {
+      const plain = await recentMap().catch(() => null); // the trail itself is always current
+      m = { ...c, trail: plain?.trail || [], empty: plain?.empty ?? c.empty };
+      api.runtime.sendMessage({ type: 'map-refresh' }).catch(() => {});
+    } else {
+      try { m = await thoughtMap({ onStep: (s) => (out.innerHTML = `<p class="sub">${esc(s)}</p>`) }); }
+      catch (e) { note = `<p class="sub err">AI suggestions are off for now: ${esc(e.message)}</p>`; }
+    }
   }
   if (!m) {
     try { m = await recentMap(); }
