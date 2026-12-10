@@ -1,6 +1,6 @@
 // Captures a small "bite" (the top of the page) for each tab and stores it.
 // Works in Firefox/Zen, Chrome-family browsers and Safari.
-import { getBite, putBite, deleteBite, allBites, getText, putText, deleteText, allTexts, clearTexts, putVisit, clearVisits, recentVisits, trimVisits } from './db.js';
+import { getBite, putBite, deleteBite, allBites, getText, putText, deleteText, allTexts, clearTexts, putVisit, clearVisits, stripVisits, recentVisits, trimVisits } from './db.js';
 import { getSettings } from './settings.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
@@ -87,9 +87,10 @@ async function backfillTexts() {
   return textQ;
 }
 
-// ---- trail (AI only) -----------------------------------------------------------
+// ---- trail (on unless turned off; works without AI) ---------------------------------
 // Logs the pages you actually read (20 s or more in front of you) and where you came
-// from, for "where your thinking is going" suggestions on the new tab page.
+// from, for the new tab page. Only kept on this computer. Page snippets are added
+// only while AI is on.
 // `cur` is the page in front of you right now. It's kept in session storage because
 // the background can be unloaded between events.
 const MIN_DWELL = 20000;
@@ -106,7 +107,7 @@ function trailStep(next) {
     const prev = await getCur(), now = Date.now();
     if (prev && !(next && prev.tabId === next.tabId && prev.url === next.url)) {
       const dwell = now - prev.start;
-      if (dwell >= MIN_DWELL && readable(prev.url) && (await getSettings(api)).aiOn) {
+      if (dwell >= MIN_DWELL && readable(prev.url) && (await getSettings(api)).trail) {
         const [last] = await recentVisits(1);
         if (last && last.url === prev.url && now - (last.at + last.dwell) < 5 * 60000) { // came straight back: same visit
           last.dwell += dwell; await putVisit(last);
@@ -338,7 +339,9 @@ api.storage.onChanged.addListener((ch) => {
   matUpdate();
   const was = !!ch.settings.oldValue?.aiOn, on = !!ch.settings.newValue?.aiOn;
   if (on && !was) backfillTexts();
-  if (!on && was) { clearTexts().catch(() => {}); clearVisits().catch(() => {}); setCur(null); } // turning AI off forgets page text and the trail
+  if (!on && was) { clearTexts().catch(() => {}); stripVisits().catch(() => {}); } // turning AI off forgets page text, also inside the trail
+  const trailWas = ch.settings.oldValue?.trail ?? true, trailOn = ch.settings.newValue?.trail ?? true;
+  if (!trailOn && trailWas) { clearVisits().catch(() => {}); setCur(null); } // turning the trail off forgets it
 });
 api.runtime.onStartup?.addListener(() => { setupMenus(); matUpdate(); });
 api.runtime.onInstalled?.addListener(() => { setupMenus(); matUpdate(); });

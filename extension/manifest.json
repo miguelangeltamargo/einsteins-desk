@@ -77,6 +77,10 @@
       "data_collection_permissions": {
         "required": [
           "none"
+        ],
+        "optional": [
+          "websiteContent",
+          "browsingActivity"
         ]
       }
     }

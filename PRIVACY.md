@@ -1,6 +1,6 @@
 # Einstein's Desk: privacy policy
 
-_Last updated: December 6, 2026_
+_Last updated: December 10, 2026_
 
 **Einstein's Desk keeps everything on your computer. It sends nothing to us or anyone else.**
 
@@ -9,6 +9,7 @@ To show your tabs as sheets on a desk, the extension saves, **only in your brows
 - a small picture of the top of each open tab (about 320×240 pixels)
 - tab titles and web addresses, read from the browser to label the sheets
 - your desk layout (stack names, sheet positions), focus mat list, and settings
+- your **trail**: the pages you read for 20 seconds or more (address, title, how long, and which page you came from), the last 2,000 at most. The new tab page uses it to show your trail and the pages worth picking back up. You can turn the trail off in Settings, which deletes it, and Settings has a "Clear my trail" button.
 
 Pictures are deleted when you close the tab. Removing the extension deletes all of it.
 
@@ -30,11 +31,13 @@ AI features are off by default. With them off, the extension makes no network re
 
 While AI is on, the extension also keeps a short text snippet of each open page (its description, headings and first lines, under 1 KB) in your browser's local storage, so the model can tell what each tab is about. When you use the focus prompt, it sends your focus text and the titles, sites and snippets of your open tabs to your model server. Turning AI off deletes the saved snippets.
 
-While AI is on, the extension also keeps your **trail**: the pages you read for 20 seconds or more (address, title, snippet, how long, and which page you came from), the last 2,000 at most, in your browser's local storage. The new tab page uses it to suggest where to go next. Turning AI off deletes it, and Settings has a "Clear my trail" button.
+While AI is on, the new tab page sends the titles, addresses and snippets of your trail and open tabs to your model server to suggest where to go next. Turning AI off deletes the saved snippets, including those in the trail; the trail itself stays unless you turn it off.
+
+In Firefox and Zen, the browser asks you to allow sending page content and browsing activity before AI can be turned on, and you can take that back at any time in the add-on's permissions.
 
 **Browsing history** is never read unless you turn on "Also suggest from my browsing history" in Settings. Only then does the extension ask the browser for history access, and turning the switch off gives that access back.
 
-The extension replaces the new tab page with its own. With AI off, that page shows nothing but a button to open the desk.
+The extension replaces the new tab page with its own. It shows your trail and the pages you spent the most time on lately, all read from your own browser. With AI on, it also suggests pages you might have missed.
 
 ## Contact
 Open an issue on the project's GitHub page.
