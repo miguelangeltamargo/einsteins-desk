@@ -370,7 +370,7 @@ async function renderSettings() {
     try { const r = await testConnection(); out.textContent = (r.ok ? '✓ ' : '✗ ') + r.msg; }
     catch (e) { out.textContent = '✗ ' + e.message; }
   };
-  $('#cleartrail').onclick = async () => { await clearVisits(); toast('Cleared your trail.'); renderSettings(); };
+  $('#cleartrail').onclick = async () => { await clearVisits(); await api.storage.local.remove('mapCache'); toast('Cleared your trail.'); renderSettings(); };
   $('#clearpics').onclick = async () => { await clearBites(); toast('Cleared saved pictures. They come back as you visit tabs.'); sync(false); renderSettings(); };
   box.querySelectorAll('[data-reset]').forEach((b) => (b.onclick = () => { b.dataset.reset.split(',').forEach((k) => (cfg[k] = DEFAULTS[k])); saveSettings(api, cfg); applyLook(); renderSettings(); }));
   // Live preview while picking. Update the swatch in place: rebuilding the panel would swap out

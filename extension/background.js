@@ -2,6 +2,7 @@
 // Works in Firefox/Zen, Chrome-family browsers and Safari.
 import { getBite, putBite, deleteBite, allBites, getText, putText, deleteText, allTexts, clearTexts, putVisit, clearVisits, stripVisits, recentVisits, trimVisits } from './db.js';
 import { getSettings } from './settings.js';
+import { cacheMap } from './trail.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
 const W = 320, H = 240;          // final bite size
@@ -117,6 +118,7 @@ function trailStep(next) {
           await putVisit({ url: prev.url, title: prev.title, d, text: t?.url === prev.url ? t.text.slice(0, 500) : '', at: prev.start, dwell, from: prev.from || '', via: prev.via || '' });
           await trimVisits();
         }
+        mapSoon(); // new reading: refresh the map shortly
       }
     } else if (prev && next) return; // same page: keep its start time
     await setCur(next ? { ...next, start: now } : null);
@@ -338,10 +340,10 @@ api.storage.onChanged.addListener((ch) => {
   if (!ch.settings) return;
   matUpdate();
   const was = !!ch.settings.oldValue?.aiOn, on = !!ch.settings.newValue?.aiOn;
-  if (on && !was) backfillTexts();
-  if (!on && was) { clearTexts().catch(() => {}); stripVisits().catch(() => {}); } // turning AI off forgets page text, also inside the trail
+  if (on && !was) { backfillTexts(); mapSoon(60000); }
+  if (!on && was) { clearTexts().catch(() => {}); stripVisits().catch(() => {}); api.storage.local.remove('mapCache'); } // turning AI off forgets page text, also inside the trail
   const trailWas = ch.settings.oldValue?.trail ?? true, trailOn = ch.settings.newValue?.trail ?? true;
-  if (!trailOn && trailWas) { clearVisits().catch(() => {}); setCur(null); } // turning the trail off forgets it
+  if (!trailOn && trailWas) { clearVisits().catch(() => {}); setCur(null); api.storage.local.remove('mapCache'); } // turning the trail off forgets it
 });
 api.runtime.onStartup?.addListener(() => { setupMenus(); matUpdate(); });
 api.runtime.onInstalled?.addListener(() => { setupMenus(); matUpdate(); });
@@ -373,6 +375,7 @@ api.commands?.onCommand.addListener((cmd) => {
 });
 api.runtime.onMessage.addListener((msg) => {
   if (msg?.type === 'backfill') { backfill(); backfillTexts(); }
+  if (msg?.type === 'map-refresh') mapSoon(2000); // a new tab used the cached map: refresh it for the next one
   if (msg?.type === 'texts') return backfillTexts().then(() => true); // desk waits for fresh text before a focus run
   if (msg?.type === 'mat-add') matUpdate((m) => [...[].concat(msg.ids).reverse().reduce((acc, id) => [id, ...acc.filter((x) => x !== id)], m)]);
   if (msg?.type === 'mat-remove') markOut(msg.id).then(() => matUpdate((m) => m.filter((id) => id !== msg.id)));
@@ -392,3 +395,20 @@ api.windows?.onFocusChanged?.addListener((wid) => {
   if (wid === api.windows.WINDOW_ID_NONE) { trailStep(null); return; }
   api.tabs.query({ active: true, windowId: wid }).then(([t]) => t && trailTo(t, 'switched')).catch(() => {});
 });
+
+// ---- background map (AI only) ------------------------------------------------------
+// Keeps the new tab page's suggestions ready: every 5 minutes, and ~30 s after you finish
+// reading a page, new visits go to the model server in one batch for embeddings (through
+// ai.js, so the AI switch and Firefox's data consent still decide), the map is rebuilt
+// and cached. With AI off this does nothing; the new tab page uses the plain trail.
+let mapping = false, mapT;
+async function mapNow() {
+  if (mapping) return;
+  const cfg = await getSettings(api);
+  if (!cfg.aiOn || !cfg.trail) return;
+  mapping = true;
+  try { await cacheMap(); } catch (e) { console.warn('background map', e.message); } finally { mapping = false; }
+}
+function mapSoon(ms = 30000) { clearTimeout(mapT); mapT = setTimeout(mapNow, ms); }
+api.alarms?.create('map', { periodInMinutes: 5 });
+api.alarms?.onAlarm.addListener((a) => { if (a.name === 'map') mapNow(); });
