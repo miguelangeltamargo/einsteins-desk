@@ -81,7 +81,8 @@
         ],
         "optional": [
           "websiteContent",
-          "browsingActivity"
+          "browsingActivity",
+          "searchTerms"
         ]
       }
     }

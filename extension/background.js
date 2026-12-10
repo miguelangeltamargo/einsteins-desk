@@ -332,6 +332,7 @@ api.tabs.onActivated.addListener(({ tabId }) => { api.tabs.get(tabId).then((t) =
 api.tabs.onCreated.addListener((t) => { fresh.add(t.id); matUpdate(toFront(t.id)); });
 api.tabs.onRemoved.addListener((tabId) => matUpdate(null, tabId));
 api.storage.onChanged.addListener((ch) => {
+  if (ch.mat || ch.matStack) mapSoon(20000); // what you're focused on changed: refresh new-page suggestions
   if (ch.matStack) return void matUpdate(); // a stack took or left the mat
   if (ch.desk && !ch.settings) { // stack sheets may have changed: only matters while a stack owns the mat
     api.storage.local.get('matStack').then((r) => r.matStack && matUpdate());
@@ -341,6 +342,7 @@ api.storage.onChanged.addListener((ch) => {
   matUpdate();
   const was = !!ch.settings.oldValue?.aiOn, on = !!ch.settings.newValue?.aiOn;
   if (on && !was) { backfillTexts(); mapSoon(60000); }
+  if (ch.settings.newValue?.aiSearch && !ch.settings.oldValue?.aiSearch) mapSoon(5000);
   if (!on && was) { clearTexts().catch(() => {}); stripVisits().catch(() => {}); api.storage.local.remove('mapCache'); } // turning AI off forgets page text, also inside the trail
   const trailWas = ch.settings.oldValue?.trail ?? true, trailOn = ch.settings.newValue?.trail ?? true;
   if (!trailOn && trailWas) { clearVisits().catch(() => {}); setCur(null); api.storage.local.remove('mapCache'); } // turning the trail off forgets it

@@ -60,6 +60,7 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
   - [ ] A visual map of the trail on the desk.
   - [x] Background map: every 5 min and after each read, new visits go to the GPU in one batch for embeddings; suggestions are cached so a new tab opens instantly.
   - [x] Decision (Dec 10): for the beta the trail stays in the browser; the GPU only computes embeddings. Sync across devices comes soon after, as end-to-end encrypted sync (see **Secure sync** below).
+  - [x] New tab = **new pages for your focus** (opt-in web search via SearXNG on the PC): model writes queries from the mat → search → drop seen pages → embeddings re-rank (MMR, max 2 per site). **Off your focus** bubbles: recent off-topic reading clustered into named topics, dimmed to the side, 1–2 new links each. Searches only when the mat changes (min 3 min) or every 30 min.
   - [ ] Chrome: "Set my focus…" on the toolbar icon (Chrome uses `contextMenus`, not `menus`).
 - [ ] FigJam board of the AI flows (needs the Figma connector)
 - [ ] **AI summaries** (opt-in, part of full mode). A short summary per sheet and per stack ("what was I doing here?"). Could also produce a lighter text "render" of a sheet that needs less memory than an image. Decide: on-device model vs API, privacy, cost, memory.

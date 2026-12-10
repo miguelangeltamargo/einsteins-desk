@@ -1,7 +1,7 @@
 :root{--desk:#23392f;--desk2:#1b2e26;--acc:#ffd23f;--ink:#eef3ef;--mute:#a9bdb2;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;min-height:100vh;background:radial-gradient(120% 70% at 30% 0%,var(--desk),var(--desk2)) fixed;color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:720px;margin:0 auto;padding:48px 20px}
+main{max-width:1080px;margin:0 auto;padding:48px 20px}
 header{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
 h1{font:750 22px system-ui,sans-serif;margin:0;color:#fff}
 h2{font:600 13px system-ui,sans-serif;color:var(--mute);margin:28px 0 4px;text-transform:uppercase;letter-spacing:.04em}
@@ -22,3 +22,15 @@ h2{font:600 13px system-ui,sans-serif;color:var(--mute);margin:28px 0 4px;text-t
 .row small{display:block;color:var(--mute);font-size:12px}
 .missed{border-left:3px solid var(--acc);padding-left:14px}
 a:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+
+/* AI: new pages (main) and off-focus bubbles (dimmed, to the side) */
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:40px;align-items:start}
+.cols:not(:has(.off)){grid-template-columns:minmax(0,1fr)}
+@media(max-width:860px){.cols{grid-template-columns:1fr}}
+.row.new small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.off{opacity:.5;transition:opacity .2s;border-left:1px solid #ffffff1f;padding-left:24px}
+.off:hover,.off:focus-within{opacity:1}
+.bubble{background:#ffffff08;border:1px solid #ffffff14;border-radius:14px;padding:10px 12px;margin:12px 0}
+.bubble h3{font:600 14px system-ui,sans-serif;margin:0 0 4px;color:#fff}
+.bubble .trail a{font-size:12px;padding:2px 8px}
+.bubble .row{padding:6px 4px}

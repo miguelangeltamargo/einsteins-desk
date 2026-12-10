@@ -1,7 +1,7 @@
 // Einstein's Desk page: your real tabs as sheets. Ported from prototype/desk.html.
 import { allBites, clearBites, allTexts, recentVisits, clearVisits } from './db.js';
 import { DEFAULTS, getSettings, saveSettings } from './settings.js';
-import { testConnection, focusStack, AI_DATA, needsDataConsent } from './ai.js';
+import { testConnection, focusStack, AI_DATA, needsDataConsent, SEARCH_DATA } from './ai.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
 const $ = (q) => document.querySelector(q), view = $('#view'), tools = $('#tools');
@@ -360,6 +360,9 @@ async function renderSettings() {
     <button class="btn" id="aitest">Test connection</button>
     <p class="stat" id="airesult"></p>
     <p class="stat">With AI on, a new tab also suggests pages you might have missed, and ✦ Focus gathers the sheets for what you're working on.</p>
+    <h4>Find new pages</h4>
+    ${chk('aiSearch', 'Find new pages on the web for my focus', cfg.aiOn ? 'Off by default. The model writes a few search queries from the sheets on your focus mat and sends them to the search server below (SearXNG). New tabs then show pages you haven\'t seen yet.' : 'Turn on AI features first.', !cfg.aiOn)}
+    <label class="${cfg.aiOn ? '' : 'off'}"><span>Search server: <input type="text" data-k="aiSearchUrl" value="${esc(cfg.aiSearchUrl)}" spellcheck="false" placeholder="empty = model server + /search" ${cfg.aiOn ? '' : 'disabled'}></span></label>
     ${chk('aiHistory', 'Also suggest from my browsing history', cfg.aiOn ? 'Off by default. Asks the browser for history access when you turn it on, and gives it back when you turn it off.' : 'Turn on AI features first.', !cfg.aiOn)}</section>`;
   box.scrollTop = keep;
   $('#setclose').onclick = toggleSettings;
@@ -384,6 +387,13 @@ async function renderSettings() {
       (want ? api.permissions.request({ permissions: ['history'] }) : api.permissions.remove({ permissions: ['history'] }))
         .then((ok) => { cfg.aiHistory = want && ok; saveSettings(api, cfg); if (want && !ok) renderSettings(); })
         .catch(() => { cfg.aiHistory = false; saveSettings(api, cfg); renderSettings(); });
+      return;
+    }
+    if (k === 'aiSearch' && needsDataConsent) { // Firefox: ask to send search terms, straight from your click
+      const want = e.target.checked;
+      (want ? api.permissions.request({ data_collection: SEARCH_DATA }) : api.permissions.remove({ data_collection: SEARCH_DATA }).then(() => false))
+        .catch(() => false)
+        .then((ok) => { cfg.aiSearch = want && ok; saveSettings(api, cfg); renderSettings(); });
       return;
     }
     if (k === 'aiOn' && needsDataConsent) { // Firefox: ask to send page data, straight from your click
