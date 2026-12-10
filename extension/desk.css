@@ -17,7 +17,15 @@ body.no-help .help{display:none}
 body:not(.footer) .note{display:none}
 /* settings drawer */
 #settings{position:fixed;top:0;right:0;bottom:0;width:min(380px,100vw);background:#14211b;border-left:1px solid #ffffff1f;z-index:250;overflow-y:auto;padding:20px 22px 28px;box-shadow:-20px 0 40px #0006}
-#settings h2{font:700 20px system-ui,sans-serif;margin:0 0 4px;color:#fff;display:flex;justify-content:space-between;align-items:center}
+#settings h2{font:700 20px system-ui,sans-serif;margin:-20px -22px 4px;padding:14px 22px;color:#fff;display:flex;justify-content:space-between;align-items:center;position:sticky;top:-20px;background:#14211b;z-index:2;border-bottom:1px solid #ffffff14}
+#settings h4{font:600 13px system-ui,sans-serif;color:var(--ink);margin:18px 0 4px}
+#settings .sg{background:#ffffff08;border:1px solid #ffffff14;border-radius:12px;padding:4px 14px 12px;margin:14px 0}
+#settings .sg h3{color:#fff;font-size:15px;margin:12px 0 4px}
+.gradrow{display:flex;align-items:center;gap:10px;padding:8px 0}
+.gradrow>span:nth-child(2){flex:1}
+.gradrow input[type=color]{width:34px;height:28px;padding:0;border:1px solid #ffffff40;border-radius:6px;background:none;cursor:pointer}
+.swatch{width:34px;height:28px;border-radius:6px;border:1px solid #ffffff40;flex:none}
+.btn.sm{min-height:0;padding:4px 10px;font-size:13px}
 #settings h3{font:600 13px system-ui,sans-serif;color:var(--mute);margin:22px 0 8px}
 #settings label{display:flex;gap:10px;align-items:flex-start;padding:8px 0;cursor:pointer;line-height:1.35}
 #settings label small{display:block;color:var(--mute);font-size:13px}
@@ -85,7 +93,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .pile .sheet{position:absolute;left:0;top:0}
 .pile .sheet:not(:last-of-type) .acts{display:none}
 .pile .cap{display:none}
-.pile .lab{position:absolute;left:0;top:calc(100% + 12px);background:var(--acc);color:#141714;font:600 13px system-ui,sans-serif;padding:3px 9px;border-radius:6px;white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis;cursor:text}
+.pile .labrow{position:absolute;left:0;top:calc(100% + 12px);display:flex;gap:6px;align-items:center;z-index:2}
+.labrow .labin{position:static}
+.pile .lab{background:var(--acc);color:#141714;font:600 13px system-ui,sans-serif;padding:3px 9px;border-radius:6px;white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis;cursor:text}
 .pile .lab small{font-weight:400}
 .pile .lab:hover{outline:2px solid #fff}
 .labin{position:absolute;left:0;top:calc(100% + 9px);width:210px;font:600 15px system-ui,sans-serif;padding:4px 8px;border:2px solid var(--acc);border-radius:6px;background:#fff;color:#141714;z-index:5}
@@ -149,7 +159,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .matlist .sheet{--s:.66;cursor:grab}
 #mat.drop .mathandle{background:#fff;box-shadow:0 0 0 4px var(--acc),0 4px 18px #0006}
 #mat.drop .matpanel{outline:3px dashed var(--acc);outline-offset:-6px}
-body.drag #mat:not(.open) .mathandle{padding:16px 40px;min-height:320px}
+body.mat-left.drag #mat:not(.open) .mathandle{padding:16px 40px;min-height:320px}
 .matghost{position:fixed;z-index:400;pointer-events:none;filter:drop-shadow(0 18px 18px #0006)}
 .act.mt{opacity:0;transition:opacity .15s}
 .sheet:hover .act.mt,.act.mt:focus-visible{opacity:1}
@@ -183,3 +193,38 @@ body.drag #mat:not(.open) .mathandle{padding:16px 40px;min-height:320px}
 .fpick .fav,.fpick>i{width:16px;height:16px;flex:none}
 .fpick span{display:block;min-width:0;flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .fpick small{display:block;color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis}
+
+/* give a stack the whole mat */
+.pmat{width:26px;height:26px;border-radius:7px;border:1px solid #ffffff40;background:#141714;color:var(--acc);font-size:13px;line-height:1;cursor:pointer;flex:none;opacity:.75}
+.pmat:hover{opacity:1;transform:scale(1.08)}
+.pmat.on{background:var(--acc);color:#141714;opacity:1}
+.ghead .pmat{align-self:center}
+
+/* quote */
+.quote{position:absolute;left:0;right:0;bottom:14px;margin:0 auto;max-width:560px;text-align:center;color:var(--ink);opacity:.32;font:italic 14px/1.5 Georgia,serif;pointer-events:none;padding:0 16px}
+.quote span{display:block;font:12px system-ui,sans-serif;font-style:normal;margin-top:2px}
+.quote span::before{content:"— "}
+
+/* spread-out desk: the desk area is its own window you can move around in */
+body.pan{height:100vh;display:flex;flex-direction:column;overflow:hidden}
+body.pan header,body.pan .note{flex:none}
+body.pan .surface{flex:1;overflow:auto;overscroll-behavior:contain}
+body.pan #desk{min-height:0}
+body.pan #desk:not(:has(.dragging)){cursor:grab}
+body.panning,body.panning #desk{cursor:grabbing!important;user-select:none}
+
+/* focus mat colors */
+#mat.open .matpanel{background:linear-gradient(180deg,var(--mat1),var(--mat2))}
+
+/* focus mat along the bottom */
+body.mat-bottom .surface{margin-left:0;padding-bottom:44px}
+body.mat-bottom #mat{left:50%;right:auto;top:auto;bottom:0;transform:translateX(-50%);flex-direction:column;align-items:center}
+body.mat-bottom .mathandle{writing-mode:horizontal-tb;transform:none;border-radius:12px 12px 0 0;min-height:0;min-width:220px;padding:9px 20px}
+body.mat-bottom #mat.open{left:0;right:0;top:auto;transform:none}
+body.mat-bottom #mat.open .matpanel{order:1;align-self:stretch;width:auto;height:min(300px,45vh);border-right:0;border-top:1px solid #ffffff1f;padding:12px 20px 0;overflow:hidden;box-shadow:0 -20px 40px #0006;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr;column-gap:20px}
+body.mat-bottom .matpanel .mathead,body.mat-bottom .matpanel>.mathelp,body.mat-bottom .matpanel>#matletgo{grid-column:1;max-width:260px}
+body.mat-bottom .matpanel>.mathelp{margin:6px 0}
+body.mat-bottom .matlist{grid-column:2;grid-row:1/span 4;flex-direction:row;overflow-x:auto;overflow-y:hidden;gap:26px;padding:16px 16px 40px;align-items:flex-start}
+body.mat-bottom .matlist .sheet{--s:.62}
+body.mat-bottom.drag #mat:not(.open) .mathandle{padding:22px 60px;min-height:0;min-width:420px}
+body.mat-bottom #toast{bottom:64px}

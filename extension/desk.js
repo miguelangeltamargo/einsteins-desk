@@ -28,10 +28,17 @@ const colorFor = (h) => { let x = 0; for (const ch of h) x = (x * 31 + ch.charCo
 const canSleep = typeof api.tabs.discard === 'function';
 const canHide = typeof api.tabs.hide === 'function'; // Firefox / Zen only
 let cfg = { ...DEFAULTS };
+const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : d);
 function applyLook() {
   document.body.classList.toggle('no-title', !cfg.showTitle);
   document.body.classList.toggle('no-help', !cfg.showHelp);
   document.body.classList.toggle('footer', cfg.showFooter);
+  document.body.classList.toggle('pan', !!cfg.deskPan);
+  document.body.classList.toggle('mat-left', cfg.matSide === 'left');
+  document.body.classList.toggle('mat-bottom', cfg.matSide !== 'left');
+  const r = document.documentElement.style;
+  r.setProperty('--desk', hex(cfg.deskC1, DEFAULTS.deskC1)); r.setProperty('--desk2', hex(cfg.deskC2, DEFAULTS.deskC2));
+  r.setProperty('--mat1', hex(cfg.matC1, DEFAULTS.matC1)); r.setProperty('--mat2', hex(cfg.matC2, DEFAULTS.matC2));
 }
 
 // ---------- data ----------
@@ -164,12 +171,12 @@ const byRecent = () => [...S].sort((a, b) => b.at - a.at);
 function render() {
   document.querySelectorAll('.modes button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.m === mode));
   // Re-rendering replaces the HTML; keep the page and every stack box where you had them scrolled.
-  const wy = scrollY, tops = {};
+  const wy = scrollY, vx = view.scrollLeft, vy = view.scrollTop, tops = {};
   view.querySelectorAll('.grp').forEach((g) => (tops[g.dataset.g] = g.querySelector('.gbody').scrollTop));
   mode === 'desk' ? renderDesk() : renderGrid();
   if (cfg.aiOn) { tools.insertAdjacentHTML('afterbegin', '<button class="btn go" id="focusbtn" title="Gather the sheets for what you\'re working on into one stack">✦ Focus</button>'); $('#focusbtn').onclick = openFocus; }
   view.querySelectorAll('.grp').forEach((g) => { if (tops[g.dataset.g]) g.querySelector('.gbody').scrollTop = tops[g.dataset.g]; });
-  scrollTo(scrollX, wy);
+  scrollTo(scrollX, wy); view.scrollLeft = vx; view.scrollTop = vy;
   renderMat();
   if (pendingRename && mode === 'desk') { const k = pendingRename; pendingRename = null; startRename(k); }
 }
@@ -178,13 +185,17 @@ function renderDesk() {
   const piles = Object.entries(stacks).map(([k, st]) => {
     const items = st.order.map(byId), shown = items.slice(0, 4).reverse(), n = shown.length;
     const found = q ? items.filter(hit).length : 0;
-    return `<div class="pile ${q && !found ? 'miss' : ''}" data-pile="${esc(k)}" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${(i - n + 1) * 2.5}deg)"`)).join('')}<span class="lab" data-lab="${esc(k)}" title="Click to rename">${esc(st.name)} <small>· ${found ? found + ' found of ' : ''}${items.length}${k === matStack ? ' · on your mat' : ''}</small></span></div>`;
+    return `<div class="pile ${q && !found ? 'miss' : ''}" data-pile="${esc(k)}" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${(i - n + 1) * 2.5}deg)"`)).join('')}<div class="labrow"><span class="lab" data-lab="${esc(k)}" title="Click to rename">${esc(st.name)} <small>· ${found ? found + ' found of ' : ''}${items.length}${k === matStack ? ' · on your mat' : ''}</small></span><button class="pmat ${k === matStack ? 'on' : ''}" data-takemat="${esc(k)}" title="${k === matStack ? 'Let go of the focus mat' : 'Give this stack the whole focus mat'}" aria-label="${k === matStack ? 'Let go of the focus mat' : `Give ${esc(st.name)} the whole focus mat`}">◆</button></div></div>`;
   }).join('');
   const loose = S.filter((s) => !s.st).map((s) => sheet(s, `style="left:${s.x}px;top:${s.y}px;transform:rotate(${s.r}deg)"`)).join('');
   const maxY = Math.max(0, ...S.filter((s) => !s.st).map((s) => s.y), ...Object.values(stacks).map((s) => s.y));
   const box = (name, items, tip) => items.length ? `<section class="ess" aria-label="${name}"><h2>${name} <small>${items.length} · ${tip}</small></h2><div class="essrow">${items.filter(hit).map((s) => sheet(s)).join('')}</div></section>` : '';
   const ess = cfg.pinned === 'box' ? `<div class="essboxes">${box('Essentials', ES.filter(isEss), 'in every workspace')}${box('Pinned', ES.filter((s) => !isEss(s)), 'press ☆ on a sheet if it\'s an Essential')}</div>` : '';
-  view.innerHTML = `${ess}<div id="desk" style="height:${Math.max(deskH, maxY + 200)}px">${piles}${loose}${S.length ? '' : '<div class="empty">No other tabs open. Open a few sites and they will land here.</div>'}</div>`;
+  // Spread-out desk: starts the size of the screen, grows (with room to spare) as sheets reach its edges.
+  const maxX = Math.max(0, ...S.filter((s) => !s.st).map((s) => s.x), ...Object.values(stacks).map((s) => s.x));
+  const size = cfg.deskPan ? `width:${Math.max(view.clientWidth, maxX + 420)}px;height:${Math.max(view.clientHeight - 4, deskH, maxY + 320)}px` : `height:${Math.max(deskH, maxY + 200)}px`;
+  const quote = cfg.showQuote ? '<p class="quote">“If a cluttered desk is a sign of a cluttered mind, of what, then, is an empty desk a sign?” <span>Laurence J. Peter</span></p>' : '';
+  view.innerHTML = `${ess}<div id="desk" style="${size}">${piles}${loose}${S.length ? '' : '<div class="empty">No other tabs open. Open a few sites and they will land here.</div>'}${quote}</div>`;
   $('#spread').onclick = () => { spread(); render(); };
   $('#bysite').onclick = () => { groupBySite(); render(); };
 }
@@ -220,7 +231,7 @@ function renderGrid() {
   const sx = $('#hs')?.scrollLeft || 0;
   view.innerHTML = `<div class="hs" id="hs">${groups.map((g) => {
     const n = g.items.length, fixed = g.key === '_pinned' || g.key === '_ess', c = fixed ? Math.min(n, fitCols()) : gcols(g.key, n);
-    return `<section class="grp ${fixed ? 'essgrp' : ''}" data-g="${esc(g.key)}"><div class="ghead">${fixed ? `<h2>${g.name}</h2>` : g.key === '_loose' ? '<h2>Loose sheets</h2>' : `<input class="gname" data-rn="${esc(g.key)}" value="${esc(g.name)}" maxlength="40" aria-label="Stack name">`}<small class="shape">${n} sheets · ${c} × ${Math.ceil(n / c)}</small></div><div class="gbody"><div class="gr" style="grid-template-columns:repeat(${c},var(--cw))">${g.items.map((s) => sheet(s)).join('')}</div></div>${fixed ? '' : `<div class="rs" data-rs="${esc(g.key)}" title="Drag to change how many columns this stack uses"></div>`}</section>`;
+    return `<section class="grp ${fixed ? 'essgrp' : ''}" data-g="${esc(g.key)}"><div class="ghead">${fixed ? `<h2>${g.name}</h2>` : g.key === '_loose' ? '<h2>Loose sheets</h2>' : `<input class="gname" data-rn="${esc(g.key)}" value="${esc(g.name)}" maxlength="40" aria-label="Stack name">`}<small class="shape">${n} sheets · ${c} × ${Math.ceil(n / c)}</small>${!fixed && g.key !== '_loose' ? `<button class="pmat ${g.key === matStack ? 'on' : ''}" data-takemat="${esc(g.key)}" title="${g.key === matStack ? 'Let go of the focus mat' : 'Give this stack the whole focus mat'}">◆</button>` : ''}</div><div class="gbody"><div class="gr" style="grid-template-columns:repeat(${c},var(--cw))">${g.items.map((s) => sheet(s)).join('')}</div></div>${fixed ? '' : `<div class="rs" data-rs="${esc(g.key)}" title="Drag to change how many columns this stack uses"></div>`}</section>`;
   }).join('') || `<p class="nores">No sheets match "${esc(q)}".</p>`}</div>`;
   const hs = $('#hs'); hs.scrollLeft = sx;
   const step = (d) => hs.scrollBy({ left: d * hs.clientWidth * 0.7, behavior: 'smooth' });
@@ -298,41 +309,53 @@ async function renderSettings() {
   const bites = await allBites().catch(() => []);
   const trailN = (await recentVisits().catch(() => [])).length;
   const kb = Math.round(bites.reduce((n, b) => n + (b.blob?.size || 0), 0) / 1024);
-  const box = $('#settings');
+  const box = $('#settings'), keep = box.scrollTop;
   const chk = (k, label, sub = '', dis = false) => `<label class="${dis ? 'off' : ''}"><input type="checkbox" data-k="${k}" ${cfg[k] ? 'checked' : ''} ${dis ? 'disabled' : ''}><span>${label}${sub ? `<small>${sub}</small>` : ''}</span></label>`;
   const rad = (k, v, label, sub = '', dis = false) => `<label class="${dis ? 'off' : ''}"><input type="radio" name="${k}" data-k="${k}" value="${v}" ${cfg[k] === v ? 'checked' : ''} ${dis ? 'disabled' : ''}><span>${label}${sub ? `<small>${sub}</small>` : ''}</span></label>`;
+  // Two colors → a gradient, with a live swatch and a reset.
+  const grad = (a, b, label) => `<div class="gradrow"><span class="swatch" style="background:linear-gradient(135deg,${esc(cfg[a])},${esc(cfg[b])})"></span><span>${label}</span><input type="color" data-k="${a}" value="${esc(cfg[a])}" aria-label="${label}, first color"><input type="color" data-k="${b}" value="${esc(cfg[b])}" aria-label="${label}, second color"><button class="btn sm" data-reset="${a},${b}">Reset</button></div>`;
   box.innerHTML = `<h2>Settings <button class="btn" id="setclose">Done</button></h2>
-    <h3>Clicking a sheet</h3>
-    ${rad('clickAction', 'open', 'Goes straight to the tab')}
-    ${rad('clickAction', 'preview', 'Shows a big preview first', 'With a "Go to tab" button')}
-    <h3>Focus mat</h3>
+    <section class="sg"><h3>Desk</h3>
+    ${rad('clickAction', 'open', 'Clicking a sheet goes straight to the tab')}
+    ${rad('clickAction', 'preview', 'Clicking a sheet shows a big preview first', 'With a "Go to tab" button')}
+    ${chk('deskPan', 'Spread-out desk', 'Move around the desk in every direction: scroll, Shift + scroll, or drag an empty spot. It starts the size of your screen and grows as it fills up.')}
+    ${grad('deskC1', 'deskC2', 'Desk color')}
+    ${chk('showTitle', 'Show the title')}
+    ${chk('showHelp', 'Show tips next to the buttons')}
+    ${chk('showQuote', 'Show the quote on the desk')}
+    ${chk('showFooter', 'Show the legend at the bottom')}</section>
+
+    <section class="sg"><h3>Focus mat</h3>
+    ${rad('matSide', 'bottom', 'Along the bottom of the screen')}
+    ${rad('matSide', 'left', 'Along the left side')}
     <label><span>Sheets on the mat: <input type="number" min="3" max="30" data-k="peekCount" value="${cfg.peekCount}"></span></label>
     ${chk('peek', 'Tab bar shows only the sheets on my focus mat', canHide ? 'Everything else stays open on the desk. Pinned tabs always stay.' : 'Needs Firefox or Zen. Chrome and Safari don\'t let extensions hide tabs.', !canHide)}
-    ${chk('matFull', 'Keep the mat full', 'When a sheet leaves the mat (closed or dragged off), your next most recent tab takes its place.')}
-    <p class="stat">Sleeping a tab sends it back to the desk and the next most recent tab takes its place. Alt+Shift+S sleeps everything on the mat except the tab you're on. Alt+Shift+Z sleeps the tab you're on and jumps to the next one. You can also right-click a tab in the tab bar → Sleep tab.</p>
-    <h3>Pinned and Essential tabs</h3>
+    ${chk('matFull', 'Keep the mat full', 'When a sheet leaves the mat (closed or dragged off), your next most recent tab takes its place. Not while a stack has the mat.')}
+    ${grad('matC1', 'matC2', 'Mat color')}
+    <p class="stat">Give a stack the whole mat with its ◆ button, or Shift + drag it onto the mat. Alt+Shift+S sleeps everything on the mat except the tab you're on. Alt+Shift+Z sleeps the tab you're on and jumps to the next one.</p></section>
+
+    <section class="sg"><h3>Pinned and Essential tabs</h3>
     ${rad('pinned', 'box', 'Show them in their own boxes', 'Essentials and Pinned each get a box, apart from your stacks. Zen doesn\'t tell extensions which pinned tabs are Essentials, so press ☆ on a sheet once and it remembers the site.')}
-    ${rad('pinned', 'hide', 'Hide them from the desk and grid')}
-    <h3>Memory</h3>
+    ${rad('pinned', 'hide', 'Hide them from the desk and grid')}</section>
+
+    <section class="sg"><h3>Memory</h3>
     ${rad('mode', 'lean', 'Lean', 'Saves only the top of each page, about 10–20 KB per tab.')}
     ${rad('mode', 'full', 'Full <span class="tag">Coming soon</span>', 'Scrollable sheets for your 50 most recent tabs, AI summaries. Uses more memory.', true)}
     <p class="stat">${bites.length} pictures saved · ${kb.toLocaleString()} KB</p>
-    <button class="btn" id="clearpics">Clear saved pictures</button>
-    <h3>Layout</h3>
-    ${chk('showTitle', 'Show the title')}
-    ${chk('showHelp', 'Show tips next to the buttons')}
-    ${chk('showFooter', 'Show the legend at the bottom')}
-    <h3>AI <span class="tag">Testing</span></h3>
+    <button class="btn" id="clearpics">Clear saved pictures</button></section>
+
+    <section class="sg"><h3>AI <span class="tag">Testing</span></h3>
     ${chk('aiOn', 'Use AI features', 'Talks only to the model server below, which you run yourself. Off = no network requests at all.')}
     <label><span>Model server: <input type="text" data-k="aiEndpoint" value="${esc(cfg.aiEndpoint)}" spellcheck="false"></span></label>
     <label><span>Chat model: <input type="text" data-k="aiChatModel" value="${esc(cfg.aiChatModel)}" spellcheck="false"></span></label>
     <label><span>Embedding model: <input type="text" data-k="aiEmbedModel" value="${esc(cfg.aiEmbedModel)}" spellcheck="false"></span></label>
     <button class="btn" id="aitest">Test connection</button>
     <p class="stat" id="airesult"></p>
-    <h3>Your trail <span class="tag">AI</span></h3>
+    <h4>Your trail</h4>
     <p class="stat">While AI is on, the pages you read for 20 seconds or more are remembered (only here, the last ${(2000).toLocaleString()}) so a new tab can show where your thinking is heading. ${trailN} pages so far.</p>
-    ${chk('aiHistory', 'Also suggest from my browsing history', 'Off by default. Asks the browser for history access when you turn it on, and gives it back when you turn it off.', !cfg.aiOn)}
-    <button class="btn" id="cleartrail">Clear my trail</button>`;
+    ${chk('aiHistory', 'Also suggest from my browsing history', cfg.aiOn ? 'Off by default. Asks the browser for history access when you turn it on, and gives it back when you turn it off.' : 'Turn on AI features first.', !cfg.aiOn)}
+    <button class="btn" id="cleartrail">Clear my trail</button></section>`;
+  box.scrollTop = keep;
   $('#setclose').onclick = toggleSettings;
   $('#aitest').onclick = async () => {
     const out = $('#airesult');
@@ -343,6 +366,8 @@ async function renderSettings() {
   };
   $('#cleartrail').onclick = async () => { await clearVisits(); toast('Cleared your trail.'); renderSettings(); };
   $('#clearpics').onclick = async () => { await clearBites(); toast('Cleared saved pictures. They come back as you visit tabs.'); sync(false); renderSettings(); };
+  box.querySelectorAll('[data-reset]').forEach((b) => (b.onclick = () => { b.dataset.reset.split(',').forEach((k) => (cfg[k] = DEFAULTS[k])); saveSettings(api, cfg); applyLook(); renderSettings(); }));
+  box.oninput = (e) => { if (e.target.type === 'color') { cfg[e.target.dataset.k] = e.target.value; applyLook(); } }; // live preview while picking
   box.onchange = (e) => {
     const k = e.target.dataset.k; if (!k) return;
     if (k === 'aiHistory') { // the permission prompt has to come straight from your click
@@ -354,6 +379,7 @@ async function renderSettings() {
     }
     cfg[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? Math.max(3, Math.min(30, +e.target.value || 8)) : e.target.value.trim();
     saveSettings(api, cfg); applyLook(); render();
+    if (k === 'aiOn' || e.target.type === 'color') renderSettings(); // un-grey the AI-only switches; update swatches
   };
 }
 function toggleSettings() {
@@ -362,6 +388,15 @@ function toggleSettings() {
   if (open) renderSettings();
 }
 $('#gear').onclick = toggleSettings;
+// A click anywhere outside the open settings closes them (and does nothing else).
+document.addEventListener('pointerdown', (e) => {
+  const box = $('#settings');
+  if (box.hidden || box.contains(e.target) || e.target.closest('#gear')) return;
+  e.preventDefault(); e.stopPropagation(); toggleSettings();
+  const eat = (c) => { c.stopPropagation(); c.preventDefault(); };
+  addEventListener('click', eat, { capture: true, once: true });
+  setTimeout(() => removeEventListener('click', eat, true), 500); // in case no click follows
+}, true);
 
 // close / mute / sleep — wherever a sheet shows
 document.addEventListener('click', (e) => {
@@ -409,6 +444,7 @@ document.addEventListener('keydown', (e) => {
   if (mode === 'grid' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) $(e.key === 'ArrowRight' ? '#gnext' : '#gprev').click();
 });
 view.addEventListener('click', (e) => {
+  const tm = e.target.closest('[data-takemat]'); if (tm) { takeMat(tm.dataset.takemat === matStack ? null : tm.dataset.takemat); return; }
   const l = e.target.closest('[data-lab]'); if (l) { startRename(l.dataset.lab); return; }
   const es = e.target.closest('.ess .sheet'); if (es) { open(+es.dataset.id); return; }
   if (mode !== 'grid' || e.target.closest('input,.rs')) return;
@@ -429,8 +465,17 @@ view.addEventListener('wheel', (e) => {
 
 // dragging: plain drag grabs one sheet (top of a stack), Shift + drag grabs the stack
 view.addEventListener('pointerdown', (e) => {
-  if (mode !== 'desk' || e.button > 0 || e.target.closest('.acts,.lab,input')) return;
-  const hit = e.target.closest('#desk>.sheet,#desk>.pile'); if (!hit) return;
+  if (mode !== 'desk' || e.button > 0 || e.target.closest('.acts,.lab,.pmat,input')) return;
+  const hit = e.target.closest('#desk>.sheet,#desk>.pile');
+  if (!hit) { // spread-out desk: drag an empty spot to move around
+    if (!cfg.deskPan || !e.target.closest('#desk')) return;
+    const x0 = e.clientX, y0 = e.clientY, l0 = view.scrollLeft, t0 = view.scrollTop;
+    document.body.classList.add('panning');
+    const mv = (ev) => { view.scrollLeft = l0 - (ev.clientX - x0); view.scrollTop = t0 - (ev.clientY - y0); };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); document.body.classList.remove('panning'); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up); e.preventDefault();
+    return;
+  }
   const pile = hit.dataset.pile, whole = pile && e.shiftKey;
   const el = pile && !whole ? hit.querySelector('.sheet:last-of-type') : hit, r = el.getBoundingClientRect();
   drag = { hit, el, pile, whole, id: pile && !whole ? stacks[pile].order[0] : +hit.dataset.id, dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, moved: false };
@@ -442,6 +487,11 @@ view.addEventListener('pointermove', (e) => {
   const desk = $('#desk'), d = desk.getBoundingClientRect(), el = drag.el;
   if (!drag.moved) { drag.moved = true; document.body.classList.add('drag'); if (drag.pile && !drag.whole) { desk.appendChild(el); el.style.transform = `rotate(${(rnd() - 0.5) * 6}deg)`; } el.classList.add('dragging'); }
   el.style.left = e.clientX - drag.dx - d.left + 'px'; el.style.top = e.clientY - drag.dy - d.top + 'px';
+  if (cfg.deskPan) { // carrying a sheet to an edge moves the desk along
+    const v = view.getBoundingClientRect(), edge = 48, step = 14;
+    if (e.clientX > v.right - edge) view.scrollLeft += step; else if (e.clientX < v.left + edge) view.scrollLeft -= step;
+    if (e.clientY > v.bottom - edge) view.scrollTop += step; else if (e.clientY < v.top + edge) view.scrollTop -= step;
+  }
   document.querySelectorAll('.target').forEach((t) => t.classList.remove('target'));
   const overMat = overMatAt(e.clientX, e.clientY);
   $('#mat').classList.toggle('drop', overMat);
