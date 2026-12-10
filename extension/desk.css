@@ -167,3 +167,19 @@ body.drag #mat:not(.open) .mathandle{padding:16px 40px;min-height:320px}
 .ess .cap{font-size:12px}
 .essgrp{border-style:dotted}
 .act.es{font-size:15px;line-height:1;color:#ffd84d}
+/* focus prompt (AI) */
+#focus{position:fixed;inset:0;background:#0d1612e0;z-index:230;display:grid;place-items:center;padding:24px}
+.fbox{width:min(600px,100%);max-height:86vh;overflow-y:auto;background:#14211b;border:1px solid #ffffff1f;border-radius:16px;padding:22px 24px;box-shadow:0 20px 50px #0008}
+.fbox h2{font:700 22px system-ui,sans-serif;color:#fff;margin:0 0 6px}
+.fbox h3{font:600 13px system-ui,sans-serif;color:var(--mute);margin:18px 0 6px}
+.fsub{color:var(--mute);margin:6px 0 12px}
+.fsub.ferr{color:#ffb4a8}
+.fin{width:100%;font:16px system-ui,sans-serif;padding:10px 12px;border-radius:10px;border:1px solid #ffffff40;background:#0e1814;color:#fff;margin:6px 0}
+.frow{display:flex;gap:8px;margin-top:14px}
+.flist{display:flex;flex-direction:column;gap:2px}
+.fpick{display:flex;gap:10px;align-items:center;padding:7px 8px;border-radius:8px;cursor:pointer}
+.fpick:hover{background:#ffffff0f}
+.fpick input{width:18px;height:18px;accent-color:var(--acc);flex:none}
+.fpick .fav,.fpick>i{width:16px;height:16px;flex:none}
+.fpick span{display:block;min-width:0;flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.fpick small{display:block;color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis}

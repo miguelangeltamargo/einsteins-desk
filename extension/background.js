@@ -1,6 +1,6 @@
 // Captures a small "bite" (the top of the page) for each tab and stores it.
 // Works in Firefox/Zen, Chrome-family browsers and Safari.
-import { getBite, putBite, deleteBite, allBites } from './db.js';
+import { getBite, putBite, deleteBite, allBites, getText, putText, deleteText, allTexts, clearTexts } from './db.js';
 import { getSettings } from './settings.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
@@ -52,9 +52,45 @@ async function grab(tab) {
   return { bmp, cropH: Math.min(bmp.height, Math.round((bmp.width * H) / W)) };
 }
 
+// ---- page text (AI only) ------------------------------------------------------
+// A short snippet per page so the model knows what a sheet is about. Only kept while
+// AI is on, only in this browser, and only sent to the model server you set.
+const readable = (url) => /^https?:/.test(url || '');
+async function saveText(tab) {
+  if (!readable(tab.url) || tab.discarded) return;
+  const prev = await getText(tab.id).catch(() => null);
+  if (prev && prev.url === tab.url && prev.title === tab.title) return;
+  let text = '';
+  try {
+    [{ result: text }] = await api.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => {
+        const meta = (n) => document.querySelector(`meta[name="${n}"],meta[property="${n}"]`)?.content || '';
+        const desc = meta('description') || meta('og:description');
+        const heads = [...document.querySelectorAll('h1,h2')].slice(0, 4).map((e) => e.innerText.trim()).filter(Boolean).join(' · ');
+        const main = document.querySelector('main,article,[role=main]') || document.body;
+        const body = (main?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 700);
+        return [desc, heads, body].filter(Boolean).join('\n').slice(0, 1000);
+      },
+    });
+  } catch { return; } // restricted page
+  await putText({ tabId: tab.id, url: tab.url, title: tab.title, text: String(text || ''), at: Date.now() });
+}
+let textQ = Promise.resolve();
+async function backfillTexts() {
+  if (!(await getSettings(api)).aiOn) return;
+  const have = new Map((await allTexts().catch(() => [])).map((r) => [r.tabId, r]));
+  for (const t of await api.tabs.query({})) {
+    const r = have.get(t.id);
+    if (!t.discarded && readable(t.url) && (!r || r.url !== t.url)) textQ = textQ.then(() => saveText(t)).catch(() => {});
+  }
+  return textQ;
+}
+
 async function capture(tabId) {
   const tab = await api.tabs.get(tabId).catch(() => null);
   if (!tab || tab.discarded || !capturable(tab.url)) return;
+  if ((await getSettings(api)).aiOn) await saveText(tab).catch(() => {});
   const shot = await grab(tab);
   if (!shot) return;
 
@@ -221,13 +257,19 @@ menus?.onClicked.addListener(async (info, tab) => {
 api.tabs.onActivated.addListener(({ tabId }) => { schedule(tabId); markOut(tabId, false).then(() => matUpdate(toFront(tabId))); });
 api.tabs.onCreated.addListener((t) => matUpdate(toFront(t.id)));
 api.tabs.onRemoved.addListener(() => matUpdate());
-api.storage.onChanged.addListener((ch) => { if (ch.settings) matUpdate(); });
+api.storage.onChanged.addListener((ch) => {
+  if (!ch.settings) return;
+  matUpdate();
+  const was = !!ch.settings.oldValue?.aiOn, on = !!ch.settings.newValue?.aiOn;
+  if (on && !was) backfillTexts();
+  if (!on && was) clearTexts().catch(() => {}); // turning AI off forgets the page text
+});
 api.runtime.onStartup?.addListener(() => { setupMenus(); matUpdate(); });
 api.runtime.onInstalled?.addListener(() => { setupMenus(); matUpdate(); });
 api.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (change.status === 'complete' && (tab.active || canCaptureAnyTab)) schedule(tabId, 900);
 });
-api.tabs.onRemoved.addListener((tabId) => { deleteBite(tabId).catch(() => {}); });
+api.tabs.onRemoved.addListener((tabId) => { deleteBite(tabId).catch(() => {}); deleteText(tabId).catch(() => {}); });
 
 async function openDesk() {
   const url = api.runtime.getURL('desk.html');
@@ -246,7 +288,8 @@ api.commands?.onCommand.addListener((cmd) => {
   if (cmd === 'sleep-tab') api.tabs.query({ active: true, currentWindow: true }).then(([t]) => sleepTab(t));
 });
 api.runtime.onMessage.addListener((msg) => {
-  if (msg?.type === 'backfill') backfill();
+  if (msg?.type === 'backfill') { backfill(); backfillTexts(); }
+  if (msg?.type === 'texts') return backfillTexts().then(() => true); // desk waits for fresh text before a focus run
   if (msg?.type === 'mat-add') matUpdate((m) => [...[].concat(msg.ids).reverse().reduce((acc, id) => [id, ...acc.filter((x) => x !== id)], m)]);
   if (msg?.type === 'mat-remove') markOut(msg.id).then(() => matUpdate((m) => m.filter((id) => id !== msg.id)));
   if (msg?.type === 'mat-sleep') sleepMat();
