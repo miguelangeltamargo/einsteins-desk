@@ -1,7 +1,7 @@
 // Einstein's Desk page: your real tabs as sheets. Ported from prototype/desk.html.
-import { allBites, clearBites } from './db.js';
+import { allBites, clearBites, allTexts } from './db.js';
 import { DEFAULTS, getSettings, saveSettings } from './settings.js';
-import { testConnection } from './ai.js';
+import { testConnection, focusStack } from './ai.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
 const $ = (q) => document.querySelector(q), view = $('#view'), tools = $('#tools');
@@ -166,6 +166,7 @@ function render() {
   const wy = scrollY, tops = {};
   view.querySelectorAll('.grp').forEach((g) => (tops[g.dataset.g] = g.querySelector('.gbody').scrollTop));
   mode === 'desk' ? renderDesk() : renderGrid();
+  if (cfg.aiOn) { tools.insertAdjacentHTML('afterbegin', '<button class="btn go" id="focusbtn" title="Gather the sheets for what you\'re working on into one stack">✦ Focus</button>'); $('#focusbtn').onclick = openFocus; }
   view.querySelectorAll('.grp').forEach((g) => { if (tops[g.dataset.g]) g.querySelector('.gbody').scrollTop = tops[g.dataset.g]; });
   scrollTo(scrollX, wy);
   renderMat();
@@ -514,6 +515,72 @@ $('#mat').addEventListener('pointerdown', (e) => {
   };
   addEventListener('pointermove', move); addEventListener('pointerup', up); e.preventDefault();
 });
+
+// ---------- focus prompt (AI, build step 1) ----------
+// "What's your focus today?" → the model proposes a stack → you tick sheets in or out →
+// it becomes a stack on the desk and its top sheets go on the focus mat.
+let focusRun = 0, lastFocus = '';
+api.storage.local.get('focus').then((r) => (lastFocus = r?.focus?.text || '')).catch(() => {});
+function openFocus() {
+  const f = $('#focus'); f.hidden = false;
+  f.innerHTML = `<div class="fbox"><h2>What's your focus today?</h2><p class="fsub">I'll gather the sheets that go with it into one stack.</p>
+    <form id="fform"><input id="fq" class="fin" type="text" maxlength="200" placeholder="e.g. the Databricks project" autocomplete="off" aria-label="Your focus">
+    <div class="frow"><button class="btn go" type="submit">Find my sheets</button><button class="btn" type="button" data-fclose>Cancel</button></div></form></div>`;
+  const i = $('#fq'); i.value = lastFocus; i.focus(); i.select();
+  $('#fform').onsubmit = (e) => { e.preventDefault(); const v = i.value.trim(); if (v) runFocus(v); };
+}
+function closeFocus() { focusRun++; $('#focus').hidden = true; }
+$('#focus').addEventListener('click', (e) => { if (e.target.id === 'focus' || e.target.closest('[data-fclose]')) closeFocus(); });
+$('#focus').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFocus(); });
+
+async function runFocus(focus) {
+  const run = ++focusRun, f = $('#focus');
+  const status = (m, err) => {
+    if (run !== focusRun) return;
+    f.innerHTML = `<div class="fbox"><h2>${esc(focus)}</h2><p class="fsub ${err ? 'ferr' : ''}">${esc(m)}</p><div class="frow">${err ? '<button class="btn go" id="fagain">Try again</button>' : ''}<button class="btn" data-fclose>${err ? 'Close' : 'Cancel'}</button></div></div>`;
+    if (err) $('#fagain').onclick = () => runFocus(focus);
+  };
+  status('Collecting page text…');
+  // Give the background a moment to read pages it hasn't seen yet; titles work without it.
+  await Promise.race([api.runtime.sendMessage({ type: 'texts' }).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
+  const texts = new Map((await allTexts().catch(() => [])).map((r) => [r.tabId, r]));
+  const sheets = S.map((s) => { const r = texts.get(s.id); return { id: s.id, t: s.t, d: s.d, text: r && r.url === s.url ? r.text : '' }; });
+  let res;
+  try { res = await focusStack(focus, sheets, { onStep: (m) => status(m) }); }
+  catch (e) { status(e.message, true); return; }
+  if (run !== focusRun) return;
+  lastFocus = focus;
+  api.storage.local.set({ focus: { text: focus, at: Date.now() } }); // for "where you left off" later
+  showPicks(focus, res, run);
+}
+
+function showPicks(focus, res, run) {
+  const f = $('#focus');
+  const row = (p) => { const s = byId(p.id); return s ? `<label class="fpick"><input type="checkbox" data-fid="${s.id}" ${p.keep ? 'checked' : ''}>${fav(s)}<span>${esc(s.t)}<small>${esc(s.d)}${s.st && stacks[s.st] ? ` · now in "${esc(stacks[s.st].name)}"` : ''}</small></span></label>` : ''; };
+  const kept = res.picks.filter((p) => p.keep), rest = res.picks.filter((p) => !p.keep);
+  f.innerHTML = `<div class="fbox"><h2>Your focus stack</h2>
+    <input id="fname" class="fin" type="text" maxlength="40" value="${esc(res.name)}" aria-label="Stack name">
+    <p class="fsub">${kept.length ? `${kept.length} sheet${kept.length > 1 ? 's' : ''} look${kept.length > 1 ? '' : 's'} like ${kept.length > 1 ? 'they belong' : 'it belongs'} to "${esc(focus)}". Untick any that don't.` : `Nothing clearly matched "${esc(focus)}". Tick any that belong.`}</p>
+    <div class="flist">${kept.map(row).join('')}</div>
+    ${rest.length ? `<h3>Maybe related</h3><div class="flist">${rest.map(row).join('')}</div>` : ''}
+    <div class="frow"><button class="btn go" id="fmake">Make the stack</button><button class="btn" data-fclose>Cancel</button></div></div>`;
+  $('#fmake').onclick = () => {
+    if (run !== focusRun) return;
+    const ids = [...f.querySelectorAll('[data-fid]:checked')].map((c) => +c.dataset.fid).filter((id) => byId(id));
+    const name = $('#fname').value.trim().slice(0, 40) || focus.slice(0, 40);
+    if (!ids.length) { toast('Tick at least one sheet.'); return; }
+    closeFocus();
+    matSend({ type: 'mat-add', ids: ids.slice(0, cfg.peekCount) });
+    if (ids.length === 1) { toast(`Only one sheet, so no stack. Put "${byId(ids[0]).t}" on your focus mat.`); return; }
+    ids.forEach((id) => pullFromStack(byId(id)));
+    cleanStacks();
+    const k = 'f' + Date.now(), [x, y] = slots(1)[0];
+    stacks[k] = { name, order: ids, x, y };
+    ids.forEach((id) => (byId(id).st = k));
+    save(); setMode('desk');
+    toast(`Made "${name}" with ${ids.length} sheets and put ${Math.min(ids.length, cfg.peekCount)} on your focus mat.`);
+  };
+}
 
 // ---------- search ----------
 function setQuery(v) { q = v.trim().toLowerCase(); render(); }

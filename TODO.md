@@ -49,6 +49,8 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
 - [ ] **Low-memory "background" mode for a tab.** Not asleep: keeps basics running (e.g. music keeps playing) but uses less memory. Research what each browser allows (throttling, freezing, discarding all but audio).
 - [ ] **AI integration: see [docs/how-to-integrate-ai.md](docs/how-to-integrate-ai.md) and the flow diagrams in [docs/ai-architecture.md](docs/ai-architecture.md).** Model host = the GTX 1080 PC over Cloudflare WARP (setup in the `cloudfoundations` project); the Mac only builds and tests. Build step 1 = focus prompt that gathers related sheets into a stack.
   - [x] `extension/ai.js` (`chat()`, `embed()`, `testConnection()`), AI settings (off by default, endpoint + model names) and a Test connection button. Tested against Ollama on the Windows PC through an SSH tunnel (`ssh -N -L 11434:127.0.0.1:11434 <pc>`).
+  - [x] Build step 1: focus prompt (✦ Focus button when AI is on). Page snippets (`texts` store, AI only) → embeddings rank sheets → chat model keeps/drops the top 24 and names the stack → you tick sheets in/out → new stack + top sheets on the mat. Last focus saved in `focus` for the recap step.
+  - [ ] Step 2: visit log + "where you left off" recap.
 - [ ] FigJam board of the AI flows (needs the Figma connector)
 - [ ] **AI summaries** (opt-in, part of full mode). A short summary per sheet and per stack ("what was I doing here?"). Could also produce a lighter text "render" of a sheet that needs less memory than an image. Decide: on-device model vs API, privacy, cost, memory.
 - [ ] **Memory deep dive (Rust).** Beyond sleeping tabs + tiny bites: cache format, decoding only what's on screen, how aggressively to sleep tabs.
