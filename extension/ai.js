@@ -14,12 +14,25 @@ export const AI_DATA = ['websiteContent', 'browsingActivity'];
 export const needsDataConsent = !!api.runtime.getManifest().browser_specific_settings?.gecko?.data_collection_permissions?.optional?.length;
 export const hasDataConsent = () => !needsDataConsent || api.permissions.contains({ data_collection: AI_DATA }).catch(() => false);
 
+// "ai.cloudstructured.com" → https://ai.cloudstructured.com; "localhost:11434" → http://localhost:11434.
+// Plain http only for this computer and the local network, where TLS isn't set up.
+export function serverUrl(raw) {
+  let u = String(raw || '').trim().replace(/\/+$/, '');
+  if (!u) return '';
+  if (!/^https?:\/\//i.test(u)) {
+    const host = u.split(/[/:]/)[0].toLowerCase();
+    const local = host === 'localhost' || host.endsWith('.local') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || host === '[::1]';
+    u = (local ? 'http://' : 'https://') + u;
+  }
+  return u;
+}
+
 async function call(path, body, timeoutMs = 60000) {
   const s = await getSettings(api);
   if (!s.aiOn) throw new Error('AI is off. Turn it on in Settings.');
   if (!(await hasDataConsent())) throw new Error('Firefox isn\'t letting the extension send page data to your model server. Turn AI off and on again in Settings to allow it.');
-  const base = String(s.aiEndpoint || '').trim().replace(/\/+$/, '');
-  if (!/^https?:\/\//.test(base)) throw new Error('The model server address must start with http:// or https://');
+  const base = serverUrl(s.aiEndpoint);
+  if (!base) throw new Error('Enter the model server address in Settings, e.g. ai.cloudstructured.com');
   // A server behind Cloudflare Access needs the service token on every request.
   // Ollama itself has no passwords, so this key is what keeps strangers off the GPU.
   const id = String(s.aiKeyId || '').trim(), secret = String(s.aiKeySecret || '').trim();
