@@ -1,6 +1,6 @@
 // New tab page: your trail and where it might go next. Never opens anything by itself.
 import { getSettings } from './settings.js';
-import { thoughtMap, recentMap, cachedMap } from './trail.js';
+import { recentMap, cachedMap, cacheMap } from './trail.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
 const $ = (q) => document.querySelector(q), out = $('#out');
@@ -24,35 +24,47 @@ out.addEventListener('click', async (e) => {
   if (me) api.tabs.remove(me.id);
 });
 
+const link = (x) => `<a class="row new" href="${esc(x.url)}">${fav(x)}<span>${esc(x.title || x.url)}<small>${esc(x.d)}${x.snippet ? ' · ' + esc(x.snippet.slice(0, 140)) : ''}</small></span></a>`;
+const trailLine = (t) => `<p class="trail">${[...t].reverse().map((v) => `<a href="${esc(v.url)}" title="${esc(v.title)}">${esc((v.title || v.d).slice(0, 48))}</a>`).join('<span>→</span>')}</p>`;
+
+// With AI on: new pages for your focus mat (main) and your off-focus topics (dimmed, to the side).
+function drawAI(m, trail) {
+  const main = !m.hasMat
+    ? '<p class="sub">Put a few sheets on your focus mat (or give a stack the mat) and new pages for it will show up here.</p>'
+    : !m.search
+      ? '<p class="sub">Turn on "Find new pages on the web for my focus" in the desk\'s settings (AI section) to see pages you haven\'t found yet.</p>'
+      : m.links.length ? m.links.map(link).join('') : '<p class="sub">Nothing new turned up this time. It looks again when your mat changes.</p>';
+  const side = m.bubbles.length ? `<aside class="off"><h2>Off your focus</h2><p class="sub">Other paths you took lately. Not what you're on now, but here if you want them later.</p>
+    ${m.bubbles.map((b) => `<div class="bubble"><h3>${esc(b.name)}</h3>${trailLine(b.trail)}${b.links.map(link).join('')}</div>`).join('')}</aside>` : '';
+  out.innerHTML = `<div class="cols"><div class="maincol">
+    ${m.focusName ? `<p class="focus">Focus: <b>${esc(m.focusName)}</b></p>` : ''}
+    <section><h2>New for your focus</h2>${main}</section>
+    ${trail.length ? `<section><h2>Your trail</h2>${trailLine(trail)}</section>` : ''}
+    </div>${side}</div>`;
+}
+
 async function show() {
   const cfg = await getSettings(api);
-  if (!cfg.trail) { out.innerHTML = '<p class="sub">Turn on "Keep a trail of the pages I read" in the desk\'s settings to see your trail and the pages worth picking back up here.</p>'; return; }
-  let m;
-  // With AI on, the full map; if the model server can't be reached, fall back to the plain one.
+  if (!cfg.trail && !cfg.aiOn) { out.innerHTML = '<p class="sub">Turn on "Keep a trail of the pages I read" in the desk\'s settings to see your trail and the pages worth picking back up here.</p>'; return; }
+  const plain = await recentMap().catch(() => null);
   let note = '';
   if (cfg.aiOn) {
-    // The background keeps a fresh map ready; use it at once and let it refresh for next time.
-    const c = await cachedMap().catch(() => null);
-    if (c) {
-      const plain = await recentMap().catch(() => null); // the trail itself is always current
-      m = { ...c, trail: plain?.trail || [], empty: plain?.empty ?? c.empty };
-      api.runtime.sendMessage({ type: 'map-refresh' }).catch(() => {});
-    } else {
-      try { m = await thoughtMap({ onStep: (s) => (out.innerHTML = `<p class="sub">${esc(s)}</p>`) }); }
-      catch (e) { note = `<p class="sub err">AI suggestions are off for now: ${esc(e.message)}</p>`; }
+    // The background keeps this ready; if it hasn't yet, build it now (searching takes a few seconds).
+    let m = await cachedMap().catch(() => null);
+    if (m) api.runtime.sendMessage({ type: 'map-refresh' }).catch(() => {});
+    else {
+      out.innerHTML = `<p class="sub">${cfg.aiSearch ? 'Looking for new pages for your focus…' : 'Mapping your trail…'}</p>`;
+      try { m = await cacheMap(); } catch (e) { note = `<p class="sub err">AI suggestions are off for now: ${esc(e.message)}</p>`; }
     }
+    if (m) { drawAI(m, plain?.trail || []); return; }
   }
-  if (!m) {
-    try { m = await recentMap(); }
-    catch (e) { out.innerHTML = `<p class="sub err">${esc(e.message)}</p>`; return; }
-  }
-  if (m.empty) { out.innerHTML = '<p class="sub">Your trail starts here. Pages you read for 20 seconds or more show up as you go.</p>'; return; }
-  const plain = !cfg.aiOn || note;
+  // Without AI (or if the server can't be reached): your trail and the pages you spent most time on.
+  const p = plain;
+  if (!p || p.empty) { out.innerHTML = '<p class="sub">Your trail starts here. Pages you read for 20 seconds or more show up as you go.</p>' + note; return; }
   out.innerHTML = `
-    ${m.focusText ? `<p class="focus">Focus: <b>${esc(m.focusText)}</b></p>` : ''}
-    <section><h2>Your trail</h2><p class="trail">${[...m.trail].reverse().map((v) => `<a href="${esc(v.url)}" title="${esc(v.title)}">${esc((v.title || v.d).slice(0, 48))}</a>`).join('<span>→</span>')}</p></section>
-    ${m.cont.length ? `<section><h2>${plain ? 'Pick up where you left off' : 'Continue'}</h2><p class="sub">${plain ? 'The pages you spent the most time on lately.' : 'Your own pages that lie along where you\'ve been heading.'}</p>${m.cont.map(row).join('')}</section>` : ''}
-    ${m.missed.length ? `<section class="missed"><h2>You might have missed</h2><p class="sub">Relevant to ${m.focusText ? 'your focus' : 'where you\'re heading'}, but unlike what you've read lately.</p>${m.missed.map(row).join('')}</section>` : ''}
+    ${p.focusText ? `<p class="focus">Focus: <b>${esc(p.focusText)}</b></p>` : ''}
+    <section><h2>Your trail</h2>${trailLine(p.trail)}</section>
+    ${p.cont.length ? `<section><h2>Pick up where you left off</h2><p class="sub">The pages you spent the most time on lately.</p>${p.cont.map(row).join('')}</section>` : ''}
     ${note}`;
 }
 show();

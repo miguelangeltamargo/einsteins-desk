@@ -21,6 +21,8 @@ export const DEFAULTS = {
   aiKeySecret: '',      // both empty = send no key (localhost / SSH tunnel). Stored only in this browser.
   aiChatModel: 'qwen3.5:4b',
   aiEmbedModel: 'qwen3-embedding:0.6b',
+  aiSearch: false,      // find new pages on the web for your focus (queries go to the search server below)
+  aiSearchUrl: '',      // SearXNG (or compatible) search URL; empty = <model server>/search
   aiHistory: false,     // also suggest from browsing history (asks for the history permission when turned on)
 };
 

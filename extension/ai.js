@@ -12,6 +12,8 @@ const api = globalThis.browser ?? globalThis.chrome;
 // builds don't have the key, so there's nothing to ask there.
 export const AI_DATA = ['websiteContent', 'browsingActivity'];
 export const needsDataConsent = !!api.runtime.getManifest().browser_specific_settings?.gecko?.data_collection_permissions?.optional?.length;
+export const SEARCH_DATA = ['searchTerms']; // asked for separately, when "Find new pages" is turned on
+export const hasSearchConsent = () => !needsDataConsent || api.permissions.contains({ data_collection: SEARCH_DATA }).catch(() => false);
 export const hasDataConsent = () => !needsDataConsent || api.permissions.contains({ data_collection: AI_DATA }).catch(() => false);
 
 // "ai.cloudstructured.com" → https://ai.cloudstructured.com; "localhost:11434" → http://localhost:11434.
@@ -27,6 +29,8 @@ export function serverUrl(raw) {
   return u;
 }
 
+// path: a path on the model server, or a full URL (the search server). The access key only
+// goes to the model server's own address, never to another host.
 async function call(path, body, timeoutMs = 60000) {
   const s = await getSettings(api);
   if (!s.aiOn) throw new Error('AI is off. Turn it on in Settings.');
@@ -36,13 +40,15 @@ async function call(path, body, timeoutMs = 60000) {
   // A server behind Cloudflare Access needs the service token on every request.
   // Ollama itself has no passwords, so this key is what keeps strangers off the GPU.
   const id = String(s.aiKeyId || '').trim(), secret = String(s.aiKeySecret || '').trim();
-  const headers = id && secret ? { 'CF-Access-Client-Id': id, 'CF-Access-Client-Secret': secret } : {};
+  const full = /^https?:\/\//.test(path), url = full ? path : base + path;
+  const sameServer = !full || new URL(url).origin === new URL(base).origin;
+  const headers = id && secret && sameServer ? { 'CF-Access-Client-Id': id, 'CF-Access-Client-Secret': secret } : {};
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     // redirect: 'manual': Access answers a missing or wrong key by redirecting to its login
     // page. Following it would hand us an HTML page instead of a clear "check your key".
-    const res = await fetch(base + path, body
+    const res = await fetch(url, body
       ? { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal, redirect: 'manual' }
       : { headers, signal: ctl.signal, redirect: 'manual' });
     if (res.type === 'opaqueredirect' || res.status === 401 || (res.status >= 300 && res.status < 400)) {
@@ -56,7 +62,7 @@ async function call(path, body, timeoutMs = 60000) {
     return { json: await res.json(), s };
   } catch (e) {
     if (e.name === 'AbortError') throw new Error(`No answer after ${timeoutMs / 1000}s. Is the server (or SSH tunnel) running?`);
-    if (e instanceof TypeError) throw new Error(`Can't reach ${base}. Is the server (or SSH tunnel) running?`);
+    if (e instanceof TypeError) throw new Error(`Can't reach ${full ? new URL(url).host : base}. Is the server (or SSH tunnel) running?`);
     throw e;
   } finally {
     clearTimeout(timer);
@@ -82,6 +88,19 @@ export async function embed(input) {
   const s0 = await getSettings(api);
   const { json: r } = await call('/api/embed', { model: s0.aiEmbedModel, input });
   return r.embeddings;
+}
+
+// Web search through a SearXNG server (JSON API), by default the one next to Ollama at
+// <model server>/search. Only with AI on and "Find new pages" turned on. Returns
+// [{ url, title, snippet }]. The queries are written by the model from your focus mat.
+export async function webSearch(q, { max = 12 } = {}) {
+  const s = await getSettings(api);
+  if (!s.aiSearch) throw new Error('Finding new pages is off. Turn it on in Settings → AI.');
+  if (!(await hasSearchConsent())) throw new Error('Firefox isn\'t letting the extension send search terms. Turn "Find new pages" off and on again in Settings to allow it.');
+  const where = s.aiSearchUrl ? serverUrl(s.aiSearchUrl) : '/search';
+  const { json } = await call(`${where}?q=${encodeURIComponent(q)}&format=json&safesearch=1`, null, 20000);
+  return (json.results || []).filter((r) => /^https?:/.test(r.url || '')).slice(0, max)
+    .map((r) => ({ url: r.url, title: String(r.title || r.url).slice(0, 200), snippet: String(r.content || '').slice(0, 300) }));
 }
 
 // For the Settings "Test connection" button: is the server up, are both models
