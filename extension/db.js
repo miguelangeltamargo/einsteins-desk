@@ -4,10 +4,11 @@
 // `texts` (only while AI is on): one record per tab: { tabId, url, title, text, at }.
 //   `text` is a short snippet of the page (description + first lines), under 1 KB,
 //   so the model can tell what a sheet is about without the whole page.
-// `visits` (only while AI is on): your trail, one record per page you actually read
+// `visits` (while the trail is on): your trail, one record per page you actually read
 //   (20 s or more): { vid, url, title, d, text, at, dwell, from, via, vec? }.
 //   `from` = the url you came from, `via` = 'link' | 'opened' | 'switched'.
-//   `vec` = a short (256-number) embedding, added by the new tab page. Capped at MAX_VISITS.
+//   `text` and `vec` only while AI is on; `vec` = a short (256-number) embedding, added by the
+//   new tab page. Capped at MAX_VISITS.
 export const MAX_VISITS = 2000;
 const DB = 'einsteins-desk';
 let dbp;
@@ -50,6 +51,11 @@ export const clearTexts = () => tx('texts', 'readwrite', (s) => s.clear());
 
 export const putVisit = (rec) => tx('visits', 'readwrite', (s) => s.put(rec));
 export const clearVisits = () => tx('visits', 'readwrite', (s) => s.clear());
+// Turning AI off keeps the trail but forgets the page text and embeddings in it.
+export async function stripVisits() {
+  const all = await recentVisits(Infinity);
+  await tx('visits', 'readwrite', (s) => { all.forEach((v) => { if (v.text || v.vec) { delete v.vec; delete v.vecDoc; v.text = ''; s.put(v); } }); return null; });
+}
 // Newest first.
 export const recentVisits = (n = MAX_VISITS) => tx('visits', 'readonly', (s) => s.getAll()).then((a) => a.sort((x, y) => y.at - x.at).slice(0, n));
 // Drop the oldest visits past the cap.

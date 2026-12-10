@@ -34,19 +34,44 @@ async function fill(items, save) {
   }
 }
 
-export async function thoughtMap({ onStep = () => {} } = {}) {
-  const cfg = await getSettings(api);
+// What both maps start from: your focus (if set today), recent visits, open tabs, the trail.
+async function gather() {
   const { focus } = await api.storage.local.get('focus');
   const focusText = focus && Date.now() - focus.at < 24 * 3600e3 ? focus.text : '';
-
   const visits = await recentVisits(400);
   const self = await api.tabs.getCurrent?.().catch(() => null);
   const ext = api.runtime.getURL('');
   const tabs = (await api.tabs.query({})).filter((t) => readable(t.url) && t.id !== self?.id && !t.url.startsWith(ext) && !t.incognito);
-
   // The trail: the last pages you read, newest first, one entry per page.
   const seen = new Set(), trail = [];
   for (const v of visits) { if (seen.has(v.url)) continue; seen.add(v.url); trail.push(v); if (trail.length >= 10) break; }
+  return { focusText, visits, tabs, trail };
+}
+
+// Without AI: no embeddings, so no "direction" and no missed ideas. "Continue" = the pages
+// you spent the most time on lately (longer reads count more, a day older counts half),
+// not counting the last 3 you just saw. Open or sleeping tabs switch instead of reopening.
+export async function recentMap() {
+  const { focusText, visits, tabs, trail } = await gather();
+  if (!trail.length) return { focusText, trail: [], cont: [], missed: [], empty: true };
+  const now = Date.now(), recent3 = new Set(trail.slice(0, 3).map((v) => v.url));
+  const byUrl = new Map();
+  for (const v of visits) {
+    if (now - v.at > 14 * 864e5 || recent3.has(v.url) || !readable(v.url)) continue;
+    const x = byUrl.get(v.url) ?? byUrl.set(v.url, { url: v.url, title: v.title, d: v.d || host(v.url), at: v.at, dwell: 0, score: 0 }).get(v.url);
+    x.dwell += v.dwell; x.score += Math.log1p(v.dwell / 20000) * 0.5 ** ((now - v.at) / 864e5);
+  }
+  const open = new Map(tabs.map((t) => [t.url, t]));
+  const cont = [...byUrl.values()].sort((a, b) => b.score - a.score).slice(0, 6).map((x) => {
+    const t = open.get(x.url);
+    return t ? { ...x, kind: t.discarded ? 'asleep' : 'open', tabId: t.id, title: t.title || x.title, fav: t.favIconUrl } : { ...x, kind: 'read' };
+  });
+  return { focusText, trail: trail.slice(0, 6), cont, missed: [] };
+}
+
+export async function thoughtMap({ onStep = () => {} } = {}) {
+  const cfg = await getSettings(api);
+  const { focusText, visits, tabs, trail } = await gather();
   if (!trail.length) return { focusText, trail: [], cont: [], missed: [], empty: true };
 
   onStep('Mapping your trail…');

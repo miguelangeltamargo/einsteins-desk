@@ -1,7 +1,7 @@
 // Einstein's Desk page: your real tabs as sheets. Ported from prototype/desk.html.
 import { allBites, clearBites, allTexts, recentVisits, clearVisits } from './db.js';
 import { DEFAULTS, getSettings, saveSettings } from './settings.js';
-import { testConnection, focusStack } from './ai.js';
+import { testConnection, focusStack, AI_DATA, needsDataConsent } from './ai.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
 const $ = (q) => document.querySelector(q), view = $('#view'), tools = $('#tools');
@@ -345,17 +345,20 @@ async function renderSettings() {
     <p class="stat">${bites.length} pictures saved · ${kb.toLocaleString()} KB</p>
     <button class="btn" id="clearpics">Clear saved pictures</button></section>
 
+    <section class="sg"><h3>Your trail</h3>
+    ${chk('trail', 'Keep a trail of the pages I read', 'Pages you read for 20 seconds or more, only on this computer (the last ' + (2000).toLocaleString() + '). A new tab shows your trail and the pages worth picking back up. Turning it off deletes it.')}
+    <p class="stat">${trailN} pages so far.</p>
+    <button class="btn" id="cleartrail">Clear my trail</button></section>
+
     <section class="sg"><h3>AI <span class="tag">Testing</span></h3>
-    ${chk('aiOn', 'Use AI features', 'Talks only to the model server below, which you run yourself. Off = no network requests at all.')}
+    ${chk('aiOn', 'Use AI features', 'Talks only to the model server below, which you run yourself. Off = no network requests at all.' + (needsDataConsent ? ' Firefox will ask you to allow sending page content and browsing activity to it.' : ''))}
     <label><span>Model server: <input type="text" data-k="aiEndpoint" value="${esc(cfg.aiEndpoint)}" spellcheck="false"></span></label>
     <label><span>Chat model: <input type="text" data-k="aiChatModel" value="${esc(cfg.aiChatModel)}" spellcheck="false"></span></label>
     <label><span>Embedding model: <input type="text" data-k="aiEmbedModel" value="${esc(cfg.aiEmbedModel)}" spellcheck="false"></span></label>
     <button class="btn" id="aitest">Test connection</button>
     <p class="stat" id="airesult"></p>
-    <h4>Your trail</h4>
-    <p class="stat">While AI is on, the pages you read for 20 seconds or more are remembered (only here, the last ${(2000).toLocaleString()}) so a new tab can show where your thinking is heading. ${trailN} pages so far.</p>
-    ${chk('aiHistory', 'Also suggest from my browsing history', cfg.aiOn ? 'Off by default. Asks the browser for history access when you turn it on, and gives it back when you turn it off.' : 'Turn on AI features first.', !cfg.aiOn)}
-    <button class="btn" id="cleartrail">Clear my trail</button></section>`;
+    <p class="stat">With AI on, a new tab also suggests pages you might have missed, and ✦ Focus gathers the sheets for what you're working on.</p>
+    ${chk('aiHistory', 'Also suggest from my browsing history', cfg.aiOn ? 'Off by default. Asks the browser for history access when you turn it on, and gives it back when you turn it off.' : 'Turn on AI features first.', !cfg.aiOn)}</section>`;
   box.scrollTop = keep;
   $('#setclose').onclick = toggleSettings;
   $('#aitest').onclick = async () => {
@@ -379,6 +382,13 @@ async function renderSettings() {
       (want ? api.permissions.request({ permissions: ['history'] }) : api.permissions.remove({ permissions: ['history'] }))
         .then((ok) => { cfg.aiHistory = want && ok; saveSettings(api, cfg); if (want && !ok) renderSettings(); })
         .catch(() => { cfg.aiHistory = false; saveSettings(api, cfg); renderSettings(); });
+      return;
+    }
+    if (k === 'aiOn' && needsDataConsent) { // Firefox: ask to send page data, straight from your click
+      const want = e.target.checked;
+      (want ? api.permissions.request({ data_collection: AI_DATA }) : api.permissions.remove({ data_collection: AI_DATA }).then(() => false))
+        .catch(() => false)
+        .then((ok) => { cfg.aiOn = want && ok; saveSettings(api, cfg); render(); renderSettings(); });
       return;
     }
     cfg[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? Math.max(3, Math.min(30, +e.target.value || 8)) : e.target.value.trim();

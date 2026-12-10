@@ -6,9 +6,18 @@ import { getSettings } from './settings.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
 
+// Firefox asks you before an extension sends page content or browsing activity anywhere,
+// even to your own server. The manifest declares both as optional; Settings asks for them
+// when you turn AI on (the prompt has to come straight from that click). Chrome and Safari
+// builds don't have the key, so there's nothing to ask there.
+export const AI_DATA = ['websiteContent', 'browsingActivity'];
+export const needsDataConsent = !!api.runtime.getManifest().browser_specific_settings?.gecko?.data_collection_permissions?.optional?.length;
+export const hasDataConsent = () => !needsDataConsent || api.permissions.contains({ data_collection: AI_DATA }).catch(() => false);
+
 async function call(path, body, timeoutMs = 60000) {
   const s = await getSettings(api);
   if (!s.aiOn) throw new Error('AI is off. Turn it on in Settings.');
+  if (!(await hasDataConsent())) throw new Error('Firefox isn\'t letting the extension send page data to your model server. Turn AI off and on again in Settings to allow it.');
   const base = String(s.aiEndpoint || '').trim().replace(/\/+$/, '');
   if (!/^https?:\/\//.test(base)) throw new Error('The model server address must start with http:// or https://');
   const ctl = new AbortController();

@@ -14,6 +14,7 @@ export const DEFAULTS = {
   deskC1: '#23392f', deskC2: '#1b2e26', // desk gradient (top → bottom)
   matC1: '#14211b', matC2: '#0e1814',   // focus mat gradient
   mode: 'lean',         // 'lean' = top bite only; 'full' (coming) = scrollable sheets, summaries
+  trail: true,          // remember pages you read (only on this computer) for the new tab page; works without AI
   aiOn: false,          // off by default: with it off the extension makes no network requests
   aiEndpoint: 'http://localhost:11434',  // Ollama server; localhost = SSH tunnel to the model PC while testing
   aiChatModel: 'qwen3.5:4b',
