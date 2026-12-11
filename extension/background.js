@@ -223,6 +223,8 @@ async function backfill() {
 // On Firefox/Zen the tab bar shows only the mat (tabs.hide). We only ever hide tabs
 // that were visible and only show tabs *we* hid, so Zen workspaces are never touched.
 const canHide = typeof api.tabs.hide === 'function';
+// Chrome can't hide tabs but has tab groups: there the off-mat tabs always go into the "Desk" group.
+const canGroup = typeof api.tabs.group === 'function' && !!api.tabGroups;
 const deskUrl = () => api.runtime.getURL('desk.html');
 // Tabs inside a Zen folder or split view are left alone: hiding them leaves an empty box
 // (the group container) in Zen's tab bar.
@@ -235,11 +237,13 @@ const grouped = (t) => t.groupId != null && t.groupId !== -1 && !deskGroups.has(
 // "Desk" folder instead (a tab group, which Zen shows as a folder).
 let isZen = null;
 async function tuckMode(cfg) {
+    if (!canHide)
+        return 'folder';
     if (cfg.tabBarHow === 'hide' || cfg.tabBarHow === 'folder')
         return cfg.tabBarHow;
     if (isZen === null)
         isZen = /zen/i.test((await api.runtime.getBrowserInfo?.().catch(() => null))?.name || '');
-    return isZen && typeof api.tabs.group === 'function' && api.tabGroups ? 'folder' : 'hide';
+    return isZen && canGroup ? 'folder' : 'hide';
 }
 const matEligible = (t) => !!t && !t.pinned && !grouped(t) && t.url !== deskUrl();
 let matQ = Promise.resolve();
@@ -308,8 +312,8 @@ async function markOut(id, out = true) {
     await api.storage.local.set({ matOut: [...set].slice(-200) });
 }
 async function applyHide(mat, tabs, cfg) {
-    if (!canHide)
-        return;
+    if (!canHide && !canGroup)
+        return; // Safari: the mat is a list on the desk only
     if ((await tuckMode(cfg)) === 'folder')
         return applyFolder(mat, tabs, cfg);
     await untuckAll(tabs);
@@ -344,7 +348,7 @@ async function applyHide(mat, tabs, cfg) {
 // Folder mode: off-mat tabs go into a collapsed "Desk" folder per window; mat tabs come out.
 async function applyFolder(mat, tabs, cfg) {
     const { peekHidden = [] } = await api.storage.local.get('peekHidden');
-    if (peekHidden.length) {
+    if (peekHidden.length && canHide) {
         await api.tabs.show(peekHidden).catch(() => { });
         await api.storage.local.set({ peekHidden: [] });
     }
@@ -426,13 +430,17 @@ async function sleepTab(tab) {
     await matUpdate((m) => m.filter((id) => id !== tabId)); // back to the desk; the next tab fills in
 }
 // Right-click a tab in the tab bar → "Sleep tab" (Firefox/Zen; Chrome has no tab context menu).
-const menus = api.menus;
+// Chrome calls it contextMenus and only gets the toolbar icon's "Set my focus…".
+const tabMenus = !!api.menus;
+const menus = api.menus ?? api.contextMenus;
 function setupMenus() {
     if (!menus)
         return;
     menus.removeAll().then(() => {
-        menus.create({ id: 'sleep-tab', title: 'Sleep tab', contexts: ['tab'] });
-        menus.create({ id: 'off-mat', title: 'Take off focus mat', contexts: ['tab'] });
+        if (tabMenus) {
+            menus.create({ id: 'sleep-tab', title: 'Sleep tab', contexts: ['tab'] });
+            menus.create({ id: 'off-mat', title: 'Take off focus mat', contexts: ['tab'] });
+        }
         menus.create({ id: 'focus', title: '✦ Set my focus…', contexts: ['action'] }); // right-click the toolbar icon
     }).catch(() => { });
 }
@@ -540,8 +548,10 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     }
     if (msg?.type === 'map-refresh')
         mapSoon(2000); // a new tab used the cached map: refresh it for the next one
-    if (msg?.type === 'texts')
-        return backfillTexts().then(() => true); // desk waits for fresh text before a focus run
+    if (msg?.type === 'texts') {
+        backfillTexts().then(() => sendResponse(true));
+        return true;
+    } // desk waits for fresh text before a focus run
     if (msg?.type === 'mat-add')
         matUpdate((m) => [...[].concat(msg.ids).reverse().reduce((acc, id) => [id, ...acc.filter((x) => x !== id)], m)]);
     if (msg?.type === 'mat-remove')
