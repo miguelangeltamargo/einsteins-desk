@@ -5,6 +5,7 @@ export const DEFAULTS = {
   showFooter: false,    // legend at the bottom (dots, speaker, etc.)
   clickAction: 'open',  // 'open' = click goes to the tab, 'preview' = click shows a big preview first
   matOnlyTabs: true,    // Firefox/Zen: the tab bar shows only the sheets on the focus mat; the rest live on the desk
+  tabBarHow: 'auto',    // how off-mat tabs leave the tab bar: 'auto' (folder in Zen, hidden elsewhere), 'hide', 'folder'
   matSize: 8,           // sheets on the focus mat (3 to 30)
   matFull: true,        // when a sheet leaves the mat, the next most recent tab takes its place
   pinned: 'line',       // pinned / Zen Essential tabs: 'line' = one folded line, 'box' = own section, 'hide' = not shown

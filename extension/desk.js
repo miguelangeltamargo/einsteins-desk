@@ -52,7 +52,7 @@ async function sync(initial) {
     api.tabs.query({}), allBites().catch(() => []),
     initial ? api.storage.local.get('desk') : null,
     initial ? api.tabs.getCurrent() : null,
-    api.storage.local.get(['mat', 'essSites', 'matStack']),
+    api.storage.local.get(['mat', 'essSites', 'matStack', 'deskGroups']),
   ]);
   matIds = m?.mat || []; essSites = m?.essSites || []; matStack = m?.matStack || null;
   let savedPos = {};
@@ -77,7 +77,7 @@ async function sync(initial) {
     return {
       id: t.id, win: t.windowId, t: t.title || t.url || 'Untitled', d, url: t.url, fav: t.favIconUrl,
       at: t.lastAccessed || Date.now() - i * 1000, audio: !!t.audible, muted: !!t.mutedInfo?.muted,
-      live: !t.discarded, active: t.active, img, c: colorFor(d), st: null, hidden: !!t.hidden, pinned: !!t.pinned, grouped: t.groupId != null && t.groupId !== -1,
+      live: !t.discarded, active: t.active, img, c: colorFor(d), st: null, hidden: !!t.hidden, pinned: !!t.pinned, grouped: t.groupId != null && t.groupId !== -1 && !(m?.deskGroups || []).includes(t.groupId),
       x: p?.x ?? sp?.x, y: p?.y ?? sp?.y, r: p?.r ?? sp?.r ?? (rnd() - 0.5) * 6,
     };
   });
@@ -393,6 +393,10 @@ async function renderSettings() {
     ${rad('matSide', 'bottom', 'Along the bottom of the screen')}
     ${rad('matSide', 'left', 'Along the left side')}
     <label class="field"><span>Sheets on the mat</span><input type="number" min="3" max="30" data-k="matSize" value="${cfg.matSize}" aria-describedby="sizehint"><small id="sizehint">Pick 3 to 30.</small></label>
+    ${canHide ? `<p class="stat">Where the other tabs go:</p>
+    ${rad('tabBarHow', 'auto', 'Pick for me', 'Zen gets a folder, Firefox hides them.')}
+    ${rad('tabBarHow', 'folder', 'Into a collapsed "Desk" folder', 'Zen\'s sidebar shows hidden tabs anyway, so this is the way to clear it there.')}
+    ${rad('tabBarHow', 'hide', 'Hidden from the tab bar', 'Works in Firefox. Zen may still show them.')}` : ''}
     ${chk('matOnlyTabs', 'Tab bar shows only the sheets on my focus mat', canHide ? 'Everything else stays open on the desk. Pinned tabs always stay.' : 'Needs Firefox or Zen. Chrome and Safari don\'t let extensions hide tabs.', !canHide)}
     ${chk('matFull', 'Keep the mat full', 'When a sheet leaves the mat, your next most recent tab takes its place. Not while a stack has the mat.')}</section>
 
