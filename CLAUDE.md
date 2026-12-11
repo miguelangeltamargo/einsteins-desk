@@ -16,6 +16,7 @@ A browser extension that shows open tabs as sheets of paper on a desk instead of
 - `src/map.ts` + `extension/map.html/.css`: the trail map (`test/map-harness.html` runs it with a made-up week of reading; `?ai=0` groups by site). Layout is a small force simulation run to rest before drawing, seeded so the same trail gives the same map.
   - The desk's Trail view (Desk / Grid / Trail switch) shows `map.html?embed=1` in an iframe; `embed` hides the map's own title and "Open the desk" button.
 - Desk "studio" setting (on by default): `#side` stacks sidebar and `#insp` details panel (peek opens there instead of the modal when the window is over 900px). Sheet size on the desk is `sheetSize` (s/m/l) via the `--ds` CSS variable.
+- Desk `deskLook`: 'paper' (default, light, body.paper; tokens in tokens.css, shared with the new tab and trail map) or 'classic' (dark desk color).
 - New tab `ntLayout`: 'page' (sections, default) or 'spot' (Spotlight: find box + mat + chips). `ntBg` is the background, separate from the layout.
 - `src/photo.ts`: the optional Unsplash new tab background. The Unsplash key lives only in the `photo-proxy` worker (cloudstructured-site repo); never put one in the extension.
 - `docs/how-to-integrate-ai.md`: the user's plan for AI features (focus prompt, recaps, missed-idea suggestions, local model).

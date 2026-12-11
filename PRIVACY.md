@@ -65,4 +65,4 @@ The new tab page can show a photo from [Unsplash](https://unsplash.com) behind i
 The extension replaces the new tab page with its own. It shows your trail and the pages you spent the most time on lately, all read from your own browser. With AI on, it also suggests pages you might have missed.
 
 ## Contact
-support@cloudstructured.com
+einsteinsdesk@cloudstructured.com

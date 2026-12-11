@@ -452,3 +452,50 @@ body[data-mode=trail] .surface{margin-left:0}
 @media(min-width:701px){body.mat-bottom .matlist .sheet{--s:.5}body.mat-bottom #mat.open .matpanel{height:min(236px,38vh)}body.mat-bottom .matlist{gap:22px;padding-top:12px}}
 .matitem{flex:none}
 .isite>i{display:none}
+
+/* ---------- Paper look (default): the same light language as the new tab page and the website ---------- */
+html:has(body.paper){background:var(--canvas,#f3f3f0)}
+body.paper{--hi:var(--felt);background:var(--canvas)}
+body.paper header{background:#fff}
+body.paper .btn.go:hover{background:#2a302d}
+body.paper .modes button[aria-pressed=true]{background:#fff;box-shadow:0 0 0 1px var(--line2),0 1px 2px rgb(0 0 0/.06)}
+body.paper .pg{border-radius:6px;box-shadow:0 0 0 1px rgb(20 30 25/.07),0 1px 2px rgb(20 30 25/.06),0 14px 28px -14px rgb(20 30 25/.28)}
+body.paper .sheet:hover .pg{box-shadow:0 0 0 1px rgb(20 30 25/.1),0 2px 4px rgb(20 30 25/.06),0 22px 40px -16px rgb(20 30 25/.34)}
+@media(prefers-reduced-motion:no-preference){body.paper .pg{transition:box-shadow var(--t2)}}
+body.paper .cap{color:var(--ink)}
+body.paper .cap small{color:var(--muted)}
+body.paper .fresh .pg{outline-color:rgb(20 30 25/.18)}
+body.paper .target .pg,body.paper .pile.target .sheet[data-top] .pg{outline-color:var(--felt)}
+body.paper .dragging,body.paper .matghost{filter:drop-shadow(0 18px 18px rgb(20 30 25/.22))}
+body.paper .act{background:#fff;color:var(--ink);box-shadow:0 0 0 1px var(--line2),0 2px 6px rgb(20 30 25/.12)}
+body.paper .act:hover{background:var(--fill)}
+body.paper .act.snd:hover{background:var(--fill2)}
+body.paper .act.es{color:#c9971a}
+body.paper .pile .lab{background:none;box-shadow:none;color:var(--ink);padding-left:2px}
+body.paper .pile .lab:hover{background:var(--fill2)}
+body.paper .pile .lab small{color:var(--muted)}
+body.paper .labin{box-shadow:0 0 0 1.5px var(--line3)}
+body.paper .pmat{background:#fff}
+body.paper .pmat.on{background:var(--pencil);color:var(--on-light-ink,#161a18);box-shadow:none}
+body.paper .grp,body.paper .ess{background:#fff}
+body.paper .essline{background:#fff}
+body.paper #mat.open .matpanel{background:#fff;box-shadow:0 -12px 32px -8px rgb(20 30 25/.12)}
+body.paper.mat-left #mat.open .matpanel{box-shadow:12px 0 32px -8px rgb(20 30 25/.12)}
+body.paper .mathandle{background:var(--felt);color:#fff;box-shadow:0 -4px 16px -4px rgb(20 30 25/.25)}
+body.paper .mathandle span{color:rgb(255 255 255/.7)}
+body.paper #mat.drop .mathandle{background:var(--felt-hi);box-shadow:0 0 0 3px var(--pencil)}
+body.paper [data-tip]:hover::after,body.paper [data-tip]:focus-visible::after{background:#161a18;color:#fff;box-shadow:0 4px 12px rgb(0 0 0/.2)}
+body.paper #settings label.field input[type=password]{color:var(--ink)}
+body.paper #toast{background:#161a18;color:#fff}
+body.paper #toast button{background:#fff;color:#161a18}
+body.paper.studio #side{background:#fafaf8}
+body.paper #insp{box-shadow:-12px 0 32px -8px rgb(20 30 25/.1)}
+body.paper .sico{background:var(--fill2)}
+body.paper .matico{background:var(--pencil)}
+body.paper .matico::after{background:#161a18;box-shadow:0 -4px 0 #161a18,0 4px 0 #161a18}
+body.paper .ipic{box-shadow:0 0 0 1px rgb(20 30 25/.08),0 12px 28px -14px rgb(20 30 25/.3)}
+body.paper .imeta dd .dot,body.paper .cap .dot{background:#2f9e5b}
+body.paper .sheet.sel .pg,body.paper .flash .pg{outline-color:var(--felt)}
+body.paper #fan,body.paper #focus,body.paper #pv{backdrop-filter:blur(6px)}
+body.paper .act.mt.on{color:#161a18}
+body.paper .labin{background:#fff;color:var(--ink)}

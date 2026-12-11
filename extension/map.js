@@ -11,6 +11,8 @@ const RANGE = { day: 864e5, '3d': 3 * 864e5, week: 7 * 864e5, month: 30 * 864e5 
 // Calm hues that read on the dark desk colors. The first is the felt's own green, lifted.
 const HUES = ['#8fc4a6', '#9db8e8', '#e2a98f', '#c9a6e4', '#e6cf8a', '#8fd0d0', '#e79bb4', '#b7c48f'];
 const OTHER = '#9aa29e';
+const HUES_PAPER = ['#2f8a5f', '#3f6fc4', '#c4673f', '#8a5cc4', '#b0861f', '#2b8a8a', '#c24f7a', '#6f8a2f']; // deeper, for the light Paper look
+const paperOn = () => document.body.classList.contains('paper');
 const MAX_NODES = 220; // keeps the layout fast and the map readable
 const svg = $('#map'), panel = $('#info'), legend = $('#legend');
 let range = 'week', group = 'topic', canTopic = false, query = '';
@@ -133,9 +135,9 @@ function cluster(by) {
     groups.sort((a, b) => weight(b) - weight(a));
     const named = groups.filter((g) => g.nodes.length >= 2).slice(0, HUES.length);
     const rest = nodes.filter((n) => !named.some((g) => g.nodes.includes(n)));
-    clusters = named.map((g, i) => { const t = g.key ? null : topicName(g.nodes); return { name: g.key || t.name, guess: !!t?.guess, color: HUES[i], nodes: g.nodes, x: 0, y: 0 }; });
+    clusters = named.map((g, i) => { const t = g.key ? null : topicName(g.nodes); return { name: g.key || t.name, guess: !!t?.guess, color: (paperOn() ? HUES_PAPER : HUES)[i], nodes: g.nodes, x: 0, y: 0 }; });
     if (rest.length)
-        clusters.push({ name: 'Other', color: OTHER, nodes: rest, x: 0, y: 0 });
+        clusters.push({ name: 'Other', color: paperOn() ? '#7d8580' : OTHER, nodes: rest, x: 0, y: 0 });
     clusters.forEach((c, i) => { c.nodes.sort((a, b) => b.dwell - a.dwell); c.nodes.forEach((n) => (n.g = i)); });
 }
 // A topic's name: the name the new tab page's AI gave it, if it named one of these pages,
@@ -447,6 +449,7 @@ addEventListener('resize', () => fit());
 // ---------- start ----------
 (async () => {
     const cfg = await getSettings(api);
+    document.body.classList.toggle('paper', cfg.deskLook !== 'classic');
     document.documentElement.style.setProperty('--desk', cfg.deskC1);
     document.documentElement.style.setProperty('--desk2', cfg.deskC2);
     if (!cfg.trail) {

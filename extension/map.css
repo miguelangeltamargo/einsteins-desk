@@ -81,3 +81,16 @@ body.embed{background:transparent}
 body.embed .brand h1,body.embed #desk{display:none}
 body.embed header{background:none;min-height:52px}
 body.embed .brand p::before{display:none}
+
+/* Paper look (default) */
+html:has(body.paper),body.paper{background:var(--canvas)}
+body.paper header{background:#fff}
+body.embed.paper header{background:none}
+body.paper .seg button[aria-pressed=true]{background:#fff;box-shadow:0 0 0 1px var(--line2),0 1px 2px rgb(0 0 0/.06)}
+body.paper .btn.go:hover{background:#2a302d}
+body.paper .edge{stroke:rgb(20 30 25/.18)}
+body.paper .edge.then{stroke:rgb(20 30 25/.14)}
+body.paper .edge.on{stroke:rgb(20 30 25/.7)}
+body.paper .node:hover circle:first-child,body.paper .node:focus-visible circle:first-child{stroke:#161a18}
+body.paper .node .ring{stroke:#161a18}
+body.paper .node text,body.paper .gname{stroke:var(--canvas)}

@@ -16,6 +16,7 @@ export const DEFAULTS = {
   matOpen: true,        // the focus mat starts open, so your working set is the first thing you see
   earlier: false,       // sheets you haven't touched for a day go into an "Earlier" stack
   sheetSize: 's',       // sheets on the desk: 's' small (roomy desk), 'm' medium, 'l' large
+  deskLook: 'paper',    // desk, grid and trail map: 'paper' = light, like the new tab and website; 'classic' = the desk color
   studio: true,         // a sidebar of stacks on the left; peeks open in a details panel on the right
   deskC1: '#23392f', deskC2: '#1b2e26', // desk gradient (top → bottom)
   matC1: '#14211b', matC2: '#0e1814',   // focus mat gradient

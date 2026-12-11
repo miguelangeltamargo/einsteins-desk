@@ -45,3 +45,16 @@
   --t1:150ms; --t2:200ms; --t3:300ms; --ease:cubic-bezier(.2,.8,.2,1);
   color-scheme:dark;
 }
+
+/* "Paper": the light look of the website. The new tab page, the desk and the trail map all use
+   it by default (body.paper); the dark desk-color look stays as an option. */
+body.paper{
+  --ink:#161a18; --ink2:#454b48; --muted:#737a76; --on-light:#fff;
+  --line:#e3e6e3; --line2:#d6dad6; --line3:#c4c9c5;
+  --fill:#f4f5f3; --fill2:#eceeec; --fill3:#e3e6e3;
+  --panel:#fff; --field:#fff; --ring:var(--felt); --err:#b42318;
+  --scrim:rgb(243 244 241/.92);
+  --pop:0 0 0 1px rgb(0 0 0/.06),0 2px 4px rgb(0 0 0/.04),0 24px 64px -16px rgb(20 40 30/.28);
+  --canvas:#f3f3f0;
+  color-scheme:light;
+}

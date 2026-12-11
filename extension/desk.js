@@ -54,6 +54,7 @@ function applyLook() {
     document.body.classList.toggle('footer', cfg.showFooter);
     document.body.classList.toggle('pan', !!cfg.deskPan);
     document.body.classList.toggle('studio', !!cfg.studio);
+    document.body.classList.toggle('paper', cfg.deskLook !== 'classic');
     if (!cfg.studio)
         closeInsp();
     document.body.classList.toggle('mat-left', cfg.matSide === 'left');
@@ -729,6 +730,8 @@ async function renderSettings() {
     <section class="sg">
     ${grad('deskC1', 'deskC2', 'Desk color')}
     ${grad('matC1', 'matC2', 'Mat color')}
+    ${rad('deskLook', 'paper', 'Paper', 'Light and quiet, like the new tab page and the website.')}
+    ${rad('deskLook', 'classic', 'Classic', 'Your desk color, below.')}
     <p class="stat">Sheet size on the desk:</p>
     ${rad('sheetSize', 's', 'Small: more open desk')}
     ${rad('sheetSize', 'm', 'Medium')}
