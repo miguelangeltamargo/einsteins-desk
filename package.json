@@ -1,6 +1,7 @@
 {
   "name": "einsteins-desk",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "build": "tsc -p .",
