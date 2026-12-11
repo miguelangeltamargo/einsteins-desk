@@ -2,6 +2,8 @@
 
 See your open tabs as sheets of paper on a desk. Stack them, spread them out, flip through them.
 
+**[Add to Firefox](https://addons.mozilla.org/firefox/addon/einstein-s-desk/)** · works in Firefox and Zen. (In review at Mozilla; the link goes live once it's approved.) Chrome and Safari are coming.
+
 ```
 core/        Rust → WebAssembly: shrinks each page screenshot to a 320×240 "bite" and fingerprints it
 extension/   The browser extension (Manifest V3, one codebase for Firefox/Zen, Chrome-family, Safari)
