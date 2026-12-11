@@ -21,7 +21,7 @@ let drag = null, needSync = false, seed = 7, matIds = [], matStack = null, q = '
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 let ES = []; // pinned tabs (Zen Essentials + Pinned): never on the desk itself
 let earlierOut = new Set(); // sheets you pulled out of the Earlier stack stay out
-let pinOpen = false, deskOff = 0, panShift = 0, centered = false; // pan mode: left room before the desk's 0 point
+let advOpen = false, pinOpen = false, deskOff = 0, panShift = 0, centered = false; // pan mode: left room before the desk's 0 point
 let essSites = []; // sites you marked as Essentials (the tabs API can't tell them from Pinned)
 const isEss = (s) => essSites.includes(s.d);
 const byId = (id) => S.find((s) => s.id == id) ?? ES.find((s) => s.id == id);
@@ -370,38 +370,35 @@ async function renderSettings() {
   const rad = (k, v, label, sub = '', dis = false) => `<label class="${dis ? 'off' : ''}"><input type="radio" name="${k}" data-k="${k}" value="${v}" ${cfg[k] === v ? 'checked' : ''} ${dis ? 'disabled' : ''}><span>${label}${sub ? `<small>${sub}</small>` : ''}</span></label>`;
   // Two colors → a gradient, with a live swatch and a reset.
   const grad = (a, b, label) => `<div class="gradrow"><span class="swatch" style="background:linear-gradient(135deg,${esc(cfg[a])},${esc(cfg[b])})"></span><span>${label}</span><input type="color" data-k="${a}" value="${esc(cfg[a])}" aria-label="${label}, first color"><input type="color" data-k="${b}" value="${esc(cfg[b])}" aria-label="${label}, second color"><button class="btn sm" data-reset="${a},${b}">Reset</button></div>`;
+  const field = (k, label, hint, attrs = '') => `<label class="field"><span>${label}</span><input type="text" data-k="${k}" value="${esc(cfg[k])}" spellcheck="false" autocomplete="off" ${attrs}><small>${hint}</small></label>`;
+  const aiFields = cfg.aiOn ? `
+    ${field('aiEndpoint', 'Model server', 'The address of your Ollama server, for example ai.example.com or localhost:11434.')}
+    ${field('aiKeyId', 'Access key ID', 'Only for a server behind Cloudflare Access. Leave empty for localhost.')}
+    <label class="field"><span>Access key secret</span><input type="password" data-k="aiKeySecret" value="${esc(cfg.aiKeySecret)}" spellcheck="false" autocomplete="off"><small>Stored only in this browser.</small></label>
+    <button class="btn" id="aitest">Test connection</button>
+    <p class="stat" id="airesult" role="status"></p>
+    <h4>Find new pages</h4>
+    ${chk('aiSearch', 'Find new pages on the web for my focus', 'The model writes a few search queries from the sheets on your focus mat and sends them to your search server. New tabs then show pages you haven\'t seen yet.')}
+    ${chk('aiHistory', 'Also suggest from my browsing history', 'Asks the browser for history access when you turn it on, and gives it back when you turn it off.')}` : '';
   box.innerHTML = `<h2>Settings <button class="btn" id="setclose">Done</button></h2>
     <section class="sg"><h3>Desk</h3>
     ${rad('clickAction', 'open', 'Clicking a sheet goes straight to the tab')}
     ${rad('clickAction', 'preview', 'Clicking a sheet peeks first', 'Shows it big with a "Go to tab" button. Every sheet also has a peek (eye) button for this.')}
-    ${chk('deskPan', 'Spread-out desk', 'Move around the desk in every direction: scroll, Shift + scroll, or drag an empty spot. It opens in the top middle, with room on every side, and grows as it fills up.')}
-    ${grad('deskC1', 'deskC2', 'Desk color')}
-    ${chk('showTitle', 'Show the title')}
-    ${chk('showHelp', 'Show tips next to the buttons')}
+    ${chk('deskPan', 'Spread-out desk', 'Move around the desk in every direction: scroll, Shift + scroll, or drag an empty spot. It opens in the top middle and grows as it fills up.')}
     ${chk('messy', 'Messy desk', 'Loose sheets and stacks sit at slight angles, like real paper.')}
-    ${chk('earlier', 'Put sheets from before today in an "Earlier" stack', 'Sheets you haven\'t touched for a day go into one stack. Pull one out and it stays out.')}
-    ${chk('showQuote', 'Show the quote on the desk')}
-    ${chk('showFooter', 'Show the legend at the bottom')}</section>
+    ${chk('earlier', 'Put sheets from before today in an "Earlier" stack', 'Sheets you haven\'t touched for a day go into one stack. Pull one out and it stays out.')}</section>
 
     <section class="sg"><h3>Focus mat</h3>
     ${rad('matSide', 'bottom', 'Along the bottom of the screen')}
     ${rad('matSide', 'left', 'Along the left side')}
-    <label><span>Sheets on the mat: <input type="number" min="3" max="30" data-k="matSize" value="${cfg.matSize}"></span></label>
+    <label class="field"><span>Sheets on the mat</span><input type="number" min="3" max="30" data-k="matSize" value="${cfg.matSize}" aria-describedby="sizehint"><small id="sizehint">Pick 3 to 30.</small></label>
     ${chk('matOnlyTabs', 'Tab bar shows only the sheets on my focus mat', canHide ? 'Everything else stays open on the desk. Pinned tabs always stay.' : 'Needs Firefox or Zen. Chrome and Safari don\'t let extensions hide tabs.', !canHide)}
-    ${chk('matFull', 'Keep the mat full', 'When a sheet leaves the mat (closed or dragged off), your next most recent tab takes its place. Not while a stack has the mat.')}
-    ${grad('matC1', 'matC2', 'Mat color')}
-    <p class="stat">Give a stack the whole mat with its ◆ button, or Shift + drag it onto the mat. Alt+Shift+S sleeps everything on the mat except the tab you're on. Alt+Shift+Z sleeps the tab you're on and jumps to the next one.</p></section>
+    ${chk('matFull', 'Keep the mat full', 'When a sheet leaves the mat, your next most recent tab takes its place. Not while a stack has the mat.')}</section>
 
     <section class="sg"><h3>Pinned and Essential tabs</h3>
     ${rad('pinned', 'line', 'Fold them into one line', 'Click the line to open Essentials and Pinned.')}
-    ${rad('pinned', 'box', 'Show them in their own boxes', 'Essentials and Pinned each get a box, apart from your stacks. Zen doesn\'t tell extensions which pinned tabs are Essentials, so press ☆ on a sheet once and it remembers the site.')}
+    ${rad('pinned', 'box', 'Show them in their own boxes', 'Zen doesn\'t tell extensions which pinned tabs are Essentials, so press ☆ on a sheet once and it remembers the site.')}
     ${rad('pinned', 'hide', 'Hide them from the desk and grid')}</section>
-
-    <section class="sg"><h3>Memory</h3>
-    ${rad('mode', 'lean', 'Lean', 'Saves only the top of each page, about 10–20 KB per tab.')}
-    ${rad('mode', 'full', 'Full <span class="tag">Coming soon</span>', 'Scrollable sheets for your 50 most recent tabs, AI summaries. Uses more memory.', true)}
-    <p class="stat">${bites.length} pictures saved · ${kb.toLocaleString()} KB</p>
-    <button class="btn" id="clearpics">Clear saved pictures</button></section>
 
     <section class="sg"><h3>Your trail</h3>
     ${chk('trail', 'Keep a trail of the pages I read', 'Pages you read for 20 seconds or more, only on this computer (the last ' + (2000).toLocaleString() + '). A new tab shows your trail and the pages worth picking back up. Turning it off deletes it.')}
@@ -409,22 +406,31 @@ async function renderSettings() {
     <button class="btn" id="cleartrail">Clear my trail</button></section>
 
     <section class="sg"><h3>AI <span class="tag">Testing</span></h3>
-    ${chk('aiOn', 'Use AI features', 'Talks only to the model server below, which you run yourself. Off = no network requests at all.' + (needsDataConsent ? ' Firefox will ask you to allow sending page content and browsing activity to it.' : ''))}
-    <label><span>Model server: <input type="text" data-k="aiEndpoint" value="${esc(cfg.aiEndpoint)}" spellcheck="false"></span></label>
-    <label><span>Access key ID: <input type="text" data-k="aiKeyId" value="${esc(cfg.aiKeyId)}" spellcheck="false" autocomplete="off" placeholder="only for a server behind Cloudflare Access"></span></label>
-    <label><span>Access key secret: <input type="password" data-k="aiKeySecret" value="${esc(cfg.aiKeySecret)}" spellcheck="false" autocomplete="off"></span></label>
-    <label><span>Chat model: <input type="text" data-k="aiChatModel" value="${esc(cfg.aiChatModel)}" spellcheck="false"></span></label>
-    <label><span>Embedding model: <input type="text" data-k="aiEmbedModel" value="${esc(cfg.aiEmbedModel)}" spellcheck="false"></span></label>
-    <button class="btn" id="aitest">Test connection</button>
-    <p class="stat" id="airesult"></p>
-    <p class="stat">With AI on, a new tab also suggests pages you might have missed, and ✦ Focus gathers the sheets for what you're working on.</p>
-    <h4>Find new pages</h4>
-    ${chk('aiSearch', 'Find new pages on the web for my focus', cfg.aiOn ? 'Off by default. The model writes a few search queries from the sheets on your focus mat and sends them to the search server below (SearXNG). New tabs then show pages you haven\'t seen yet.' : 'Turn on AI features first.', !cfg.aiOn)}
-    <label class="${cfg.aiOn ? '' : 'off'}"><span>Search server: <input type="text" data-k="aiSearchUrl" value="${esc(cfg.aiSearchUrl)}" spellcheck="false" placeholder="empty = model server + /search" ${cfg.aiOn ? '' : 'disabled'}></span></label>
-    ${chk('aiHistory', 'Also suggest from my browsing history', cfg.aiOn ? 'Off by default. Asks the browser for history access when you turn it on, and gives it back when you turn it off.' : 'Turn on AI features first.', !cfg.aiOn)}</section>`;
+    ${chk('aiOn', 'Use AI features', 'Talks only to a model server you run yourself. Off = no network requests at all.' + (needsDataConsent ? ' Firefox will ask you to allow sending page content and browsing activity to it.' : '') + ' With it on, ✦ Focus gathers the sheets for what you\'re working on and new tabs suggest pages.')}
+    ${aiFields}</section>
+
+    <details class="adv" ${advOpen ? 'open' : ''}><summary>More settings</summary>
+    <section class="sg"><h3>Look</h3>
+    ${grad('deskC1', 'deskC2', 'Desk color')}
+    ${grad('matC1', 'matC2', 'Mat color')}
+    ${chk('showTitle', 'Show the title')}
+    ${chk('showHelp', 'Show tips next to the buttons')}
+    ${chk('showQuote', 'Show the quote on the desk')}
+    ${chk('showFooter', 'Show the legend at the bottom')}</section>
+    <section class="sg"><h3>Shortcuts</h3>
+    <p class="stat">Alt+Shift+D opens the desk. Alt+Shift+F sets your focus. Alt+Shift+S sleeps everything on the mat except the tab you're on. Alt+Shift+Z sleeps the tab you're on and jumps to the next one. Give a stack the whole mat with its ◆ button, or Shift + drag it onto the mat.</p></section>
+    <section class="sg"><h3>Memory</h3>
+    <p class="stat">Saves only the top of each page, about 10–20 KB per tab. ${bites.length} pictures saved · ${kb.toLocaleString()} KB</p>
+    <button class="btn" id="clearpics">Clear saved pictures</button></section>
+    ${cfg.aiOn ? `<section class="sg"><h3>AI models</h3>
+    ${field('aiChatModel', 'Chat model', 'The Ollama model that writes names and queries.')}
+    ${field('aiEmbedModel', 'Embedding model', 'The Ollama model that compares pages.')}
+    ${field('aiSearchUrl', 'Search server', 'SearXNG or compatible. Empty = your model server + /search.', 'placeholder="empty = model server + /search"')}</section>` : ''}
+    </details>`;
   box.scrollTop = keep;
   $('#setclose').onclick = toggleSettings;
-  $('#aitest').onclick = async () => {
+  box.querySelector('.adv').ontoggle = (e) => (advOpen = e.target.open);
+  if ($('#aitest')) $('#aitest').onclick = async () => {
     const out = $('#airesult');
     out.textContent = 'Testing…';
     await saveSettings(api, cfg); // a field edited just before the click must be saved before ai.js reads it
@@ -461,7 +467,12 @@ async function renderSettings() {
         .then((ok) => { cfg.aiOn = want && ok; saveSettings(api, cfg); render(); renderSettings(); });
       return;
     }
-    cfg[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? Math.max(3, Math.min(30, +e.target.value || 8)) : e.target.value.trim();
+    if (k === 'matSize') { // say what's wrong instead of quietly changing the number
+      const n = +e.target.value, ok = Number.isInteger(n) && n >= 3 && n <= 30, h = $('#sizehint');
+      e.target.setAttribute('aria-invalid', !ok); h.textContent = ok ? 'Pick 3 to 30.' : `${e.target.value || 'That'} won't fit. Pick 3 to 30.`; h.classList.toggle('err', !ok);
+      if (!ok) return;
+    }
+    cfg[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? +e.target.value : e.target.value.trim();
     saveSettings(api, cfg); applyLook(); render();
     if (k === 'earlier') sync(false);
     if (k === 'aiOn') renderSettings(); // un-grey the AI-only switches
