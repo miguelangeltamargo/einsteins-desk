@@ -488,12 +488,43 @@ function renderFan(first) {
 }
 function closeFan() { $('#fan').hidden = true; fanK = null; }
 document.addEventListener('keydown', (e) => {
-  if (e.target.matches('input')) return;
+  if (e.target.matches('input') && !(e.key === 'Escape' && e.target.closest('[role=dialog]'))) return;
   if (e.key === 'Escape' && !$('#pv').hidden) { closePreview(); return; }
   if (e.key === 'Escape' && !$('#settings').hidden) { toggleSettings(); return; }
   if (!$('#fan').hidden) { if (e.key === 'Escape') closeFan(); if (e.key === 'ArrowRight') $('#next').click(); if (e.key === 'ArrowLeft') $('#prev').click(); return; }
   if (mode === 'grid' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) $(e.key === 'ArrowRight' ? '#gnext' : '#gprev').click();
 });
+// ---------- dialogs ----------
+// Settings, peek, focus and a fanned stack act as real dialogs: focus moves in when one opens,
+// Tab stays inside, and focus goes back to what opened it when it closes.
+const DIALOGS = ['settings', 'fan', 'focus', 'pv']; // last open one is on top
+const FOCUSABLE = 'button:not([disabled]),input:not([disabled]),select,textarea,a[href],[tabindex="0"]';
+const opener = {};
+const openDialog = () => DIALOGS.map((id) => $('#' + id)).filter((d) => !d.hidden).pop();
+new MutationObserver((ms) => {
+  for (const m of ms) {
+    const d = m.target, id = d.id;
+    if (!d.hidden && !opener[id]) {
+      const a = document.activeElement;
+      opener[id] = { el: a, key: focusKey() };
+      requestAnimationFrame(() => { if (!d.contains(document.activeElement)) (d.querySelector('[autofocus]') || d.querySelector(FOCUSABLE))?.focus(); });
+    } else if (d.hidden && opener[id]) {
+      const o = opener[id]; delete opener[id];
+      if (o.el?.isConnected) o.el.focus({ preventScroll: true }); else if (o.key) refocus(o.key);
+    }
+  }
+}).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab') return;
+  const d = openDialog(); if (!d) return;
+  const f = [...d.querySelectorAll(FOCUSABLE)].filter((x) => x.offsetParent || x === document.activeElement);
+  if (!f.length) return;
+  const first = f[0], last = f[f.length - 1];
+  if (!d.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+
 // ---------- keyboard ----------
 // Sheets and stacks take focus. Enter goes to a sheet or fans a stack out, M puts it on the mat,
 // P peeks, Delete closes, and the arrow keys move to the nearest sheet that way.
