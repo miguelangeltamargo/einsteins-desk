@@ -45,7 +45,16 @@
 <div id="toast" role="status" hidden></div>
 <script type="module">
   // A made-up trail, so "Your trail" and "Pick up where you left off" have something to show.
-  const { putVisit, clearVisits } = await import('../extension/db.js');
+  const { putVisit, clearVisits, putBite } = await import('../extension/db.js');
+  for (const [i, c] of ['#3b6ef5', '#f08a24', '#24292f', '#d9252b'].entries()) { // a made-up picture for each mat tab
+    const t = await chrome.tabs.get(100 + i), cv = new OffscreenCanvas(320, 240), x = cv.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, 320, 240); x.fillStyle = c; x.fillRect(0, 0, 320, 30);
+    x.fillStyle = '#fff'; x.font = '600 12px system-ui'; x.fillText(new URL(t.url).hostname, 12, 20);
+    x.fillStyle = '#16181a'; x.font = '700 21px system-ui'; x.fillText(t.title.slice(0, 24), 14, 66);
+    x.fillStyle = c + '33'; x.fillRect(14, 84, 120, 70); x.fillStyle = '#0000001f'; for (let j = 0; j < 5; j++) x.fillRect(146, 88 + j * 14, 120 + ((j * 37) % 40), 7);
+    for (let j = 0; j < 4; j++) x.fillRect(14, 168 + j * 14, 230 + ((j * 53) % 60), 7);
+    await putBite({ tabId: t.id, url: t.url, title: t.title, hash: 0, blob: await cv.convertToBlob({ type: 'image/webp', quality: 0.8 }), at: Date.now() });
+  }
   await clearVisits();
   const now = Date.now(), H = 3600e3;
   const pages = [['Working memory and ADHD', 'https://mindjournal.org/wm', 30], ['Walnut standing desk', 'https://woodshop.store/desk', 12], ['Thai basil chicken', 'https://quickpan.recipes/thai', 4],

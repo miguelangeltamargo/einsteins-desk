@@ -24,7 +24,8 @@ export const DEFAULTS = {
     ntOrder: ['mat', 'pins', 'new', 'trail', 'cont'],
     ntOff: [], // sections you turned off
     ntFold: [], // sections folded to their title
-    ntBg: 'plain', // 'plain' = desk colors, 'photo' = a photo from Unsplash (makes network requests, opt-in)
+    ntBg: 'paper', // 'paper' = light, like the website; 'plain' = desk colors; 'photo' = a photo from Unsplash (network, opt-in)
+    ntV2: true, // set once the 'paper' look has been offered (see withDefaults)
     ntTopic: 'nature', // one of TOPICS in photo.ts
     ntEvery: 'day', // new photo on every new 'tab', every 'hour' or every 'day'
     aiEndpoint: 'http://localhost:11434', // Ollama server; localhost = SSH tunnel to the model PC while testing
@@ -46,6 +47,11 @@ export function withDefaults(saved) {
                 s[now] = s[old];
             delete s[old];
         }
+    // Dec 2026: the new tab's default look became 'paper'. Settings saved before that hold the old
+    // default 'plain'; move them over once (a later pick of 'plain' sticks, since ntV2 is then saved).
+    if (saved && !('ntV2' in s) && (s.ntBg ?? 'plain') === 'plain')
+        s.ntBg = 'paper';
+    s.ntV2 = true;
     return { ...DEFAULTS, ...s };
 }
 export async function getSettings(api) {

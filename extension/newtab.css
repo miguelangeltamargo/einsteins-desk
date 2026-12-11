@@ -4,7 +4,7 @@
 body{margin:0;min-height:100vh;background:linear-gradient(180deg,var(--desk),var(--desk2)) fixed;color:var(--ink);font:var(--fs-b)/1.5 var(--font);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 main{max-width:1080px;margin:0 auto;padding:28px 24px 88px}
 header{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-bottom:20px;margin-bottom:44px;border-bottom:1px solid var(--line)}
-h1{display:flex;align-items:center;gap:9px;font:600 var(--fs-b) var(--font);letter-spacing:var(--track-t);margin:0;color:var(--ink)}
+h1{display:flex;align-items:center;gap:9px;font:600 var(--fs-b) var(--font);letter-spacing:var(--track-t);margin:0;color:var(--ink);white-space:nowrap}
 h1::before{content:"";width:20px;height:20px;border-radius:5px;background:url(icons/icon-48.png) center/cover}
 h2{font:600 var(--fs-l)/1.3 var(--font);letter-spacing:var(--track-t);color:var(--ink);margin:40px 0 8px}
 .btn{display:inline-flex;align-items:center;justify-content:center;height:var(--ctl);font:500 var(--fs-s) var(--font);letter-spacing:-.005em;border:0;box-shadow:inset 0 0 0 1px var(--line2);background:none;color:var(--ink);padding:0 12px;border-radius:var(--r);cursor:pointer;white-space:nowrap;transition:background-color var(--t1)}
@@ -143,3 +143,73 @@ body.photo h1,body.photo .row,body.photo .pinl{text-shadow:0 1px 2px #0009}
 .maplink::after{content:"→";transition:transform var(--t1)}
 .maplink:hover{color:var(--ink)}
 .maplink:hover::after{transform:translateX(2px)}
+
+/* ---------- Paper: the light look, like the website (cloudstructured.com/einsteinsdesk) ---------- */
+body.paper{
+  --ink:#161a18; --ink2:#454b48; --muted:#737a76; --on-light:#fff;
+  --line:#e3e6e3; --line2:#d6dad6; --line3:#c4c9c5;
+  --fill:#f4f5f3; --fill2:#eceeec; --fill3:#e3e6e3;
+  --panel:#fff; --field:#fff; --ring:var(--felt);
+  --pop:0 0 0 1px rgb(0 0 0/.06),0 2px 4px rgb(0 0 0/.04),0 24px 64px -16px rgb(20 40 30/.28);
+  color-scheme:light; background:#fff; font-size:var(--fs-b);
+}
+body.paper main{max-width:1120px;padding:0 24px 96px}
+body.paper header{height:52px;padding:0;margin:0 0 56px;border-bottom:0}
+body.paper header::before{content:"";position:fixed;left:0;right:0;top:0;height:52px;border-bottom:1px solid var(--line);z-index:-1}
+body.paper header #desk{background:var(--felt);color:#fff}
+body.paper header #desk:hover{background:var(--felt-hi)}
+body.paper header .btn:not(#desk){box-shadow:none;color:var(--ink2)}
+body.paper header .btn:not(#desk):hover{background:var(--fill);color:var(--ink)}
+body.paper a:focus-visible,body.paper button:focus-visible{outline-color:var(--felt)}
+body.paper .ic[aria-pressed=true]{color:var(--felt)}
+body.paper .tile.over{border-color:var(--felt)}
+body.paper .opt input,body.paper .seclist input{accent-color:var(--felt)}
+body.paper #toast{background:var(--ink);color:#fff}
+body.paper #toast .btn{background:#fff;color:var(--ink)}
+
+body.paper .paper-cols{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:72px;align-items:start}
+@media (max-width:900px){body.paper .paper-cols{grid-template-columns:1fr;gap:40px}}
+body.paper .hero h2,body.paper .maincol>.hero:first-child h2{font:600 var(--fs-l)/1.3 var(--font);letter-spacing:var(--track-t);color:var(--ink);margin:48px 0 14px}
+body.paper .sec h2{margin:44px 0 10px}
+body.paper .sidecol>.sec:first-child h2{margin-top:6px}
+
+/* the focus as a headline */
+.hero .date{margin:0 0 10px;font-size:var(--fs-m);color:var(--muted)}
+.focus-title{margin:0;font-size:clamp(36px,4.6vw,54px);line-height:1.04;letter-spacing:-.035em;font-weight:600;color:var(--ink);text-wrap:balance}
+.hero .lede{margin:16px 0 0;max-width:34em;font-size:var(--fs-l);line-height:1.5;color:var(--ink2);text-wrap:pretty}
+.hero .lede b{font-weight:500;color:var(--ink)}
+
+/* mat sheets as small pictures */
+.msheets{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:24px 18px;margin-top:4px}
+.msheet{position:relative}
+.msheet .mlink{display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:0;margin:0;background:none!important}
+.mpg{display:block;aspect-ratio:4/3;border-radius:8px;overflow:hidden;background:var(--fill);box-shadow:0 0 0 1px rgb(0 0 0/.07),0 12px 28px -14px rgb(20 40 30/.35);transition:box-shadow var(--t1),transform var(--t1)}
+.mph{display:grid;place-items:center;height:100%;color:var(--muted);font-size:var(--fs-s)}
+.mpg img:not([hidden])+.mph{display:none}
+.mpg img{width:100%;height:100%;object-fit:cover;object-position:top;border-radius:0}
+.msheet:hover .mpg{box-shadow:0 0 0 1px rgb(0 0 0/.1),0 16px 32px -14px rgb(20 40 30/.45);transform:translateY(-1px)}
+.mt{display:block;font-size:var(--fs-s);font-weight:500;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt small{display:block;font-weight:400;font-size:var(--fs-xs);color:var(--muted);margin-top:2px}
+.msheet .acts{position:absolute;top:6px;right:6px;padding:0;background:var(--panel);border-radius:var(--r-s);box-shadow:var(--pop)}
+@media (prefers-reduced-motion:reduce){.msheet:hover .mpg{transform:none}}
+
+/* rows: hairlines between them, like a list on the site */
+body.paper .maincol .rw{border-radius:0;border-bottom:1px solid var(--line)}
+body.paper .maincol .rw:hover{background:var(--fill)}
+body.paper .row{padding:12px}
+
+/* right column: pinned list and the trail card */
+body.paper .sidecol .pins{grid-template-columns:1fr;gap:0;margin-top:0}
+body.paper .sidecol .tile{border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}
+body.paper .sidecol .tile:hover{background:var(--fill)}
+body.paper .sidecol .pinl{padding:10px 4px 10px 2px}
+body.paper .sidecol .foldbtn{margin-left:0}
+.sec.card{background:var(--fill);border-radius:var(--r-xl);padding:4px 22px 20px;margin-top:40px}
+.sec.card h2{margin:16px 0 4px!important}
+.sec.card .sub{margin:0 0 6px;font-size:var(--fs-s)}
+.sketch{display:block;width:100%;height:auto;margin:4px 0 6px}
+.sketch a circle{transition:r var(--t1)}
+.sketch a:hover circle{stroke:var(--felt);stroke-width:2}
+body.paper .maplink{color:var(--felt)}
+body.paper .off{border-left:0;padding-left:0}
+body.paper .bubble{background:var(--fill);border-color:transparent}

@@ -5,6 +5,7 @@ import { getSettings, saveSettings, type Settings } from './settings.js';
 import { showError } from './errui.js';
 import { recentMap, cachedMap, cacheMap, type Item, type MapCache, type PlainMap } from './trail.js';
 import { currentPhoto, sized, credit, forgetPhotos, TOPICS, type Photo } from './photo.js';
+import { getBite } from './db.js';
 import { api, esc, $ } from './env.js';
 
 type Sec = 'mat' | 'pins' | 'new' | 'trail' | 'cont' | 'off';
@@ -71,7 +72,44 @@ function sec(k: Sec, body: string, title = esc(NAMES[k])) {
   const folded = cfg.ntFold.includes(k);
   return `<section class="sec" data-sec="${k}"><h2><button class="foldbtn" data-fold="${k}" aria-expanded="${!folded}">${ICON.fold}<span>${title}</span></button></h2>${folded ? '' : `<div class="secbody">${body}</div>`}</section>`;
 }
+// ---------- paper look: the focus as a headline, mat sheets as small pictures ----------
+const paper = () => cfg.ntBg === 'paper';
+const SIDE = new Set<Sec>(['pins', 'trail']); // paper puts these in the right-hand column
+const bites = new Map<number, string>(); // tabId -> object URL of its saved picture
+const today = () => new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+function paperMat() {
+  const folded = cfg.ntFold.includes('mat'), n = mat.items.length, last = plain?.trail?.[0];
+  const lede = [n ? `${n} ${n === 1 ? 'sheet' : 'sheets'} on your focus mat.` : 'Your focus mat is empty. Put sheets on it from the desk.',
+    last ? `You were last on <b>${esc(last.title || last.d)}</b>, ${ago(last.at)}.` : ''].join(' ');
+  const cards = mat.items.map((x) => { known.set(x.url, { url: x.url, title: x.title, d: x.d, fav: x.fav });
+    return `<div class="msheet"><a class="row mlink" href="${esc(x.url)}" data-tab="${x.tabId ?? ''}"><span class="mpg">${x.tabId != null ? `<img alt="" data-bite="${x.tabId}" ${bites.has(x.tabId) ? `src="${esc(bites.get(x.tabId))}"` : 'hidden'}>` : ''}<span class="mph">${esc(x.d)}</span></span><span class="mt">${esc(x.title || x.url)}<small>${esc(x.d)}${x.kind === 'asleep' ? ' · asleep' : ''}</small></span></a>${acts(x, false)}</div>`; }).join('');
+  return `<section class="sec hero" data-sec="mat"><p class="date">${esc(today())}</p><p class="focus-title" role="heading" aria-level="2">${esc(mat.name || 'Your focus mat')}</p><p class="lede">${lede}</p>
+    ${n ? `<h2><button class="foldbtn" data-fold="mat" aria-expanded="${!folded}">${ICON.fold}<span>On your mat</span></button></h2>${folded ? '' : `<div class="secbody"><div class="msheets">${cards}</div></div>`}` : ''}</section>`;
+}
+// A small picture of the trail: the last pages in order along a gentle line, bigger = read longer.
+function trailSketch(t: { url: string; title: string; d: string; dwell?: number; at?: number }[]) {
+  const pts = [...t].reverse().slice(-10), n = pts.length, max = Math.max(60000, ...pts.map((p) => p.dwell || 0));
+  const xy = pts.map((p, i) => [20 + (n > 1 ? (i / (n - 1)) * 260 : 130), 70 + Math.sin(i * 1.35 + 0.6) * 38]);
+  const line = n > 1 ? `<path d="M${xy[0][0]},${xy[0][1]} ${xy.slice(1).map(([x, y]) => `L${x},${y}`).join(' ')}" fill="none" stroke="var(--line3)" stroke-width="1.5" stroke-linejoin="round"/>` : '';
+  const dots = pts.map((p, i) => `<a href="${esc(p.url)}"><title>${esc(p.title || p.d)}</title><circle cx="${xy[i][0]}" cy="${xy[i][1]}" r="${4 + 8 * Math.sqrt((p.dwell || 0) / max)}" fill="var(--felt)" fill-opacity="${0.35 + 0.65 * ((i + 1) / n)}"/></a>`).join('');
+  return `<svg class="sketch" viewBox="0 0 300 140" role="img" aria-label="Your last ${n} pages, oldest on the left">${line}${dots}</svg>`;
+}
+function paperTrail() {
+  if (!cfg.trail) return sec('trail', '<p class="sub">Turn on "Keep a trail of the pages I read" in the desk\'s settings to see your trail here.</p>');
+  if (!plain || plain.empty) return sec('trail', '<p class="sub">Your trail starts here. Pages you read for 20 seconds or more show up as you go.</p>');
+  return `<section class="sec card" data-sec="trail"><h2><button class="foldbtn" data-fold="trail" aria-expanded="${!cfg.ntFold.includes('trail')}">${ICON.fold}<span>${NAMES.trail}</span></button></h2>${cfg.ntFold.includes('trail') ? '' : `<div class="secbody"><p class="sub">Your last ${Math.min(10, plain.trail.length)} pages, oldest on the left.</p>${trailSketch(plain.trail)}<a class="maplink" href="map.html">Open the trail map</a></div>`}</section>`;
+}
+async function loadBites() {
+  for (const img of out.querySelectorAll<HTMLImageElement>('img[data-bite]')) {
+    const id = +img.dataset.bite!;
+    if (!bites.has(id)) { const b = await getBite(id).catch(() => null); if (!b?.blob) continue; bites.set(id, URL.createObjectURL(b.blob)); }
+    img.src = bites.get(id)!; img.hidden = false;
+  }
+}
+
 function build(k: Sec): string {
+  if (k === 'mat' && paper()) return paperMat();
+  if (k === 'trail' && paper()) return paperTrail();
   if (k === 'mat') {
     const rows = mat.items.map((x) => row(x, false)).join('');
     return sec('mat', rows ? `<div class="matrows">${rows}</div>` : '<p class="sub">Your focus mat is empty. Put sheets on it from the desk.</p>', mat.name ? `Your focus: <b>${esc(mat.name)}</b>` : esc(NAMES.mat));
@@ -112,8 +150,12 @@ function draw() {
   known.clear();
   const keepFocus = document.activeElement?.closest('[data-fold],[data-i]') ? (document.activeElement as HTMLElement) : null;
   const sel = keepFocus?.dataset.fold ? `[data-fold="${keepFocus.dataset.fold}"]` : keepFocus?.closest<HTMLElement>('[data-i]') ? `[data-i="${keepFocus.closest<HTMLElement>('[data-i]')!.dataset.i}"] .pinl` : '';
-  const blocks = order().filter((k) => !cfg.ntOff.includes(k)).map(build).join('');
-  out.innerHTML = `<div class="cols"><div class="maincol">${blocks || '<p class="sub">Every section is turned off. Press Arrange to bring some back.</p>'}</div>${side()}</div>`;
+  const on = order().filter((k) => !cfg.ntOff.includes(k)), none = '<p class="sub">Every section is turned off. Press Arrange to bring some back.</p>';
+  if (paper()) { // two columns: the focus and your reading on the left, pinned pages and the trail on the right
+    const left = on.filter((k) => !SIDE.has(k)).map(build).join(''), right = on.filter((k) => SIDE.has(k)).map(build).join('') + side();
+    out.innerHTML = `<div class="cols paper-cols"><div class="maincol">${left || (right ? '' : none)}</div>${right ? `<div class="sidecol">${right}</div>` : ''}</div>`;
+  } else out.innerHTML = `<div class="cols"><div class="maincol">${on.map(build).join('') || none}</div>${side()}</div>`;
+  loadBites();
   if (sel) out.querySelector<HTMLElement>(sel)?.focus();
   const el = document.getElementById('aierr');
   if (el && failed) showError(el, failed, [
@@ -221,6 +263,7 @@ function renderArrange() {
     <p class="sub">Pin a page with the pin next to it. Drag pinned pages to reorder them, or use Alt + arrow keys.</p>
     ${hidden.size ? `<button class="btn" id="unhide">Show ${hidden.size} hidden ${hidden.size === 1 ? 'page' : 'pages'} again</button>` : ''}
     <h3>Background</h3>
+    ${rad('paper', 'Paper', 'Light and quiet, like the Einstein\'s Desk website.')}
     ${rad('plain', 'Desk colors', 'The same colors as your desk. Change them in the desk\'s settings.')}
     ${rad('photo', 'A photo from Unsplash', 'Loads a photo through cloudstructured.com from Unsplash. They see your IP address and the topic you pick, nothing about your tabs.')}
     ${cfg.ntBg === 'photo' ? `<div class="photoopts">
@@ -248,7 +291,7 @@ arr.addEventListener('click', (e) => { const b = (e.target as Element).closest<H
 arr.addEventListener('change', async (e) => {
   const t = e.target as HTMLInputElement;
   if (t.dataset.show) { const k = t.dataset.show; cfg.ntOff = t.checked ? cfg.ntOff.filter((x) => x !== k) : [...cfg.ntOff, k]; save(); draw(); return; }
-  if (t.name === 'ntBg') { cfg.ntBg = t.value; await save(); if (t.value !== 'photo') forgetPhotos(); applyBg(); renderArrange(); return; }
+  if (t.name === 'ntBg') { cfg.ntBg = t.value; await save(); if (t.value !== 'photo') forgetPhotos(); applyBg(); draw(); renderArrange(); return; }
   if (t.id === 'nttopic') { cfg.ntTopic = t.value; await save(); applyBg(true); return; }
   if (t.id === 'ntevery') { cfg.ntEvery = t.value; save(); }
 });
@@ -270,6 +313,7 @@ let shownPhoto = '';
 async function applyBg(next = false) {
   const root = document.documentElement.style;
   root.setProperty('--desk', cfg.deskC1); root.setProperty('--desk2', cfg.deskC2);
+  document.body.classList.toggle('paper', cfg.ntBg === 'paper');
   const bg = $('#bg'), cr = $('#credit');
   if (cfg.ntBg !== 'photo') { document.body.classList.remove('photo'); bg.style.backgroundImage = ''; bg.classList.remove('on'); cr.hidden = true; shownPhoto = ''; return; }
   document.body.classList.add('photo');

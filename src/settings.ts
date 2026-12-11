@@ -24,7 +24,8 @@ export const DEFAULTS = {
   ntOrder: ['mat', 'pins', 'new', 'trail', 'cont'] as string[],
   ntOff: [] as string[],    // sections you turned off
   ntFold: [] as string[],   // sections folded to their title
-  ntBg: 'plain',            // 'plain' = desk colors, 'photo' = a photo from Unsplash (makes network requests, opt-in)
+  ntBg: 'paper',            // 'paper' = light, like the website; 'plain' = desk colors; 'photo' = a photo from Unsplash (network, opt-in)
+  ntV2: true,               // set once the 'paper' look has been offered (see withDefaults)
   ntTopic: 'nature',        // one of TOPICS in photo.ts
   ntEvery: 'day',           // new photo on every new 'tab', every 'hour' or every 'day'
   aiEndpoint: 'http://localhost:11434',  // Ollama server; localhost = SSH tunnel to the model PC while testing
@@ -45,6 +46,10 @@ const RENAMED: Record<string, string> = { peek: 'matOnlyTabs', peekCount: 'matSi
 export function withDefaults(saved: unknown): Settings {
   const s: Record<string, unknown> = { ...((saved as object) || {}) };
   for (const [old, now] of Object.entries(RENAMED)) if (old in s) { if (!(now in s)) s[now] = s[old]; delete s[old]; }
+  // Dec 2026: the new tab's default look became 'paper'. Settings saved before that hold the old
+  // default 'plain'; move them over once (a later pick of 'plain' sticks, since ntV2 is then saved).
+  if (saved && !('ntV2' in s) && (s.ntBg ?? 'plain') === 'plain') s.ntBg = 'paper';
+  s.ntV2 = true;
   return { ...DEFAULTS, ...s } as Settings;
 }
 

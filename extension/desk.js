@@ -600,6 +600,7 @@ async function renderSettings() {
     <button class="btn" id="cleartrail">Clear my trail</button></section>
 
     <section class="sg"><h3>New tab page</h3>
+    ${rad('ntBg', 'paper', 'Paper: light, like the Einstein\'s Desk website')}
     ${rad('ntBg', 'plain', 'Desk colors in the background')}
     ${rad('ntBg', 'photo', 'A photo from Unsplash in the background', 'Loads a photo through cloudstructured.com from Unsplash, so it makes network requests. Pick a topic with Arrange on a new tab.')}
     <p class="stat">To reorder, fold or turn off sections on the new tab page, press Arrange there.</p></section>
