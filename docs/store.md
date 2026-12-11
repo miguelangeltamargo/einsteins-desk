@@ -5,7 +5,7 @@ Build everything with `./build.sh` (commit first, so the source zip matches). It
 | File | For |
 |---|---|
 | `dist/einsteins-desk-firefox.zip` | Mozilla Add-ons (Zen and Firefox) |
-| `dist/einsteins-desk-source.zip` | Mozilla's "source code" upload (needed because of `core.wasm`) |
+| `dist/einsteins-desk-source.zip` | Mozilla's "source code" upload (needed because `core.wasm` and `extension/*.js` are built) |
 | `dist/einsteins-desk-chrome.zip` | Chrome Web Store |
 | `dist/safari/` | input for the Safari Xcode project |
 
@@ -17,7 +17,8 @@ Do this first: a signed add-on also lets Zen keep the extension installed, with 
 2. **Submit a New Add-on** → upload `einsteins-desk-firefox.zip`.
    - **On your own** = signed `.xpi` only for you, no listing, usually signed in minutes. Good for daily use in Zen right away.
    - **On this site** = public listing, reviewed.
-3. When asked about source code: upload `einsteins-desk-source.zip`. The build note is: "Install Rust with the wasm32-unknown-unknown target, run `./build.sh`. core.wasm is built from core/ (no dependencies)."
+3. When asked about source code: upload `einsteins-desk-source.zip`. The build note is: "Needs Node 22 with npm, and Rust with the wasm32-unknown-unknown target. Run `./build.sh`. It runs `npm ci && npx tsc -p .` (TypeScript pinned in package-lock.json), which turns src/*.ts into the readable, unbundled extension/*.js, one file per source. Then it builds core.wasm from core/ (no dependencies)."
+   - Data collection: the manifest says `required: none` and declares `websiteContent`, `browsingActivity` and `searchTerms` as optional. They are asked for only when the user turns on AI, or web search. Say so in the reviewer notes.
 4. Listing (public only): summary (250 characters max), description, category (Tabs), 1+ screenshots, privacy policy link, support link.
 
 ## 2. Chrome Web Store: $5 once
