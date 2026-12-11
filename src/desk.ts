@@ -24,7 +24,9 @@ type Snap = { stacks: Record<string, Stack>; sheets: [number, string | null, num
 type FocusKey = { pile?: string; id?: string; inMat?: boolean };
 
 const $ = q$, view = $('#view'), tools = $('#tools');
+const isMac = /Mac/.test(navigator.platform), MOD = isMac ? '⌘' : 'Ctrl';
 const IC: Record<string, string> = {
+  pullout: '<svg viewBox="0 0 24 24"><rect x="3" y="9" width="12" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 13l9-9m-6 0h6v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   star: '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   starOn: '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="currentColor"/></svg>',
   stack: '<svg viewBox="0 0 24 24"><rect x="7" y="4" width="13" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 9v8a2 2 0 0 0 2 2h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
@@ -206,6 +208,14 @@ function fileEarlier() {
   for (const id of [...earlierOut]) if (!byId(id)) earlierOut.delete(id);
 }
 function pullFromStack(s: Sheet) { if (!s.st) return; if (s.st === 'earlier') earlierOut.add(s.id); const st = stacks[s.st]; st.order = st.order.filter((id) => id !== s.id); s.st = null; }
+// Takes a stack's top sheet off and sets it down next to the stack (button, O key, or Move to stack).
+function pullTop(k: string) {
+  const st = stacks[k], s = st && byId(st.order[0]); if (!s) return;
+  const before = snap();
+  pullFromStack(s); s.x = (st.x ?? 0) + 210 + rnd() * 40; s.y = (st.y ?? 0) + 30 + rnd() * 40; s.r = (rnd() - 0.5) * 6;
+  cleanStacks(); save(); render(); refocus({ id: String(s.id) });
+  toast(`Took "${s.t.slice(0, 40)}" off "${st.name}".`, () => restore(before));
+}
 function cleanStacks() {
   for (const k in stacks) {
     const st = stacks[k];
@@ -250,11 +260,11 @@ function render() {
   if (pendingRename && mode === 'desk') { const k = pendingRename; pendingRename = null; startRename(k); }
 }
 function renderDesk() {
-  tools.innerHTML = `<button class="btn" id="spread">Spread out</button><button class="btn" id="bysite">Group by site</button><span class="zoom" role="group" aria-label="Zoom"><button class="btn sm" id="zout" data-tip="Zoom out (−)" aria-label="Zoom out">−</button><button class="btn sm" id="zreset" data-tip="Back to 100% (0)" aria-label="Zoom ${Math.round(zoom * 100)}%, press to reset">${Math.round(zoom * 100)}%</button><button class="btn sm" id="zin" data-tip="Zoom in (+)" aria-label="Zoom in">+</button></span><span class="help">Pinch or <kbd>Ctrl</kbd>+scroll to zoom · Drop a sheet on another to stack · <kbd>Alt</kbd>+scroll a stack to flip · <kbd>Shift</kbd>+drag moves a stack · keys: arrows, <kbd>Enter</kbd>, <kbd>M</kbd> mat, <kbd>Space</kbd> peek</span>`;
+  tools.innerHTML = `<button class="btn" id="spread">Spread out</button><button class="btn" id="bysite">Group by site</button><span class="zoom" role="group" aria-label="Zoom"><button class="btn sm" id="zout" data-tip="Zoom out (−)" aria-label="Zoom out">−</button><button class="btn sm" id="zreset" data-tip="Back to 100% (0)" aria-label="Zoom ${Math.round(zoom * 100)}%, press to reset">${Math.round(zoom * 100)}%</button><button class="btn sm" id="zin" data-tip="Zoom in (+)" aria-label="Zoom in">+</button></span><span class="help">Pinch or <kbd>Ctrl</kbd>+scroll to zoom · Drop a sheet on another to stack · <kbd>${MOD}</kbd>+scroll a stack to flip · drag a stack to move it, <kbd>${MOD}</kbd>+drag (or <kbd>O</kbd>) takes its top sheet off · keys: arrows, <kbd>Enter</kbd>, <kbd>M</kbd> mat, <kbd>Space</kbd> peek</span>`;
   const piles = Object.entries(stacks).map(([k, st]) => {
     const items = st.order.map(byId), shown = items.slice(0, 4).reverse(), n = shown.length;
     const found = q ? items.filter(hit).length : 0;
-    return `<div class="pile ${q && !found ? 'miss' : ''} ${k === matStack ? 'onmat' : ''}" data-pile="${esc(k)}" tabindex="0" role="button" aria-label="Stack ${esc(st.name)}, ${items.length} sheets. Enter to fan it out" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `tabindex="-1" style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${cfg.messy ? (i - n + 1) * 2.5 : 0}deg)"`)).join('')}<div class="labrow"><span class="lab" data-lab="${esc(k)}" title="Click to rename">${esc(st.name)} <small>· ${found ? found + ' found of ' : ''}${items.length}${k === matStack ? ' · on your mat' : ''}</small></span><button class="pmat ${k === matStack ? 'on' : ''}" data-takemat="${esc(k)}" data-tip="${k === matStack ? 'Let go of the focus mat' : 'Give this stack the whole focus mat'} (M)" aria-label="${k === matStack ? 'Let go of the focus mat' : `Give ${esc(st.name)} the whole focus mat`}">${(k === matStack) ? IC.onmat : IC.mat}</button></div></div>`;
+    return `<div class="pile ${q && !found ? 'miss' : ''} ${k === matStack ? 'onmat' : ''}" data-pile="${esc(k)}" tabindex="0" role="button" aria-label="Stack ${esc(st.name)}, ${items.length} sheets. Enter to fan it out" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `tabindex="-1" ${i === n - 1 ? 'data-top' : ''} style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${cfg.messy ? (i - n + 1) * 2.5 : 0}deg)"`)).join('')}<div class="labrow"><span class="lab" data-lab="${esc(k)}" title="Click to rename">${esc(st.name)} <small>· ${found ? found + ' found of ' : ''}${items.length}${k === matStack ? ' · on your mat' : ''}</small></span><button class="pmat pout" data-pullout="${esc(k)}" data-tip="Take the top sheet off (O)" aria-label="Take the top sheet off ${esc(st.name)}">${IC.pullout}</button><button class="pmat ${k === matStack ? 'on' : ''}" data-takemat="${esc(k)}" data-tip="${k === matStack ? 'Let go of the focus mat' : 'Give this stack the whole focus mat'} (M)" aria-label="${k === matStack ? 'Let go of the focus mat' : `Give ${esc(st.name)} the whole focus mat`}">${(k === matStack) ? IC.onmat : IC.mat}</button></div></div>`;
   }).join('');
   const loose = S.filter((s) => !s.st).map((s) => sheet(s, `style="left:${s.x}px;top:${s.y}px;transform:rotate(${cfg.messy ? s.r : 0}deg)"`)).join('');
   const maxY = Math.max(0, ...S.filter((s) => !s.st).map((s) => s.y), ...Object.values(stacks).map((s) => s.y ?? 0));
@@ -463,7 +473,7 @@ async function renderSettings() {
     <details class="fold" data-fold="more" ${folds.more ? 'open' : ''}><summary>Shortcuts and memory</summary>
     <section class="sg"><h3>Shortcuts</h3>
     <div id="keys"></div>
-    <p class="stat">On the desk: arrows move between sheets, Enter opens, Space peeks, M puts a sheet on the mat, Delete closes, / searches. Give a stack the whole mat with its mat button, or Shift + drag it onto the mat.</p></section>
+    <p class="stat">On the desk: arrows move between sheets, Enter opens, Space peeks, M puts a sheet on the mat, Delete closes, / searches. Drag a stack to move it; ${MOD} + drag or O takes its top sheet off. Give a stack the whole mat with its mat button, or drag it onto the mat.</p></section>
     <section class="sg"><h3>Memory</h3>
     <p class="stat">Saves only the top of each page, about 10–20 KB per tab. ${bites.length} pictures saved · ${kb.toLocaleString()} KB</p>
     <button class="btn" id="clearpics">Clear saved pictures</button></section>
@@ -523,7 +533,6 @@ async function renderSettings() {
 // ---------- your own shortcuts ----------
 // Firefox lets extensions change their shortcuts (commands.update). Chrome doesn't: link to its page.
 const SHORT: Record<string, string> = { 'open-desk': 'Open the desk', focus: 'Set your focus', 'sleep-mat': 'Sleep the focus mat', 'sleep-tab': 'Sleep this tab and jump to the next' };
-const isMac = /Mac/.test(navigator.platform);
 function keyCombo(e: KeyboardEvent): { combo?: string; err?: string } | null {
   const mods = [];
   if (e.ctrlKey) mods.push(isMac ? 'MacCtrl' : 'Ctrl');
@@ -745,15 +754,17 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key.startsWith('Arrow')) { const n = nearest(el, e.key); if (n) { e.preventDefault(); e.stopPropagation(); n.focus(); n.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } return; }
   const k = e.key.toLowerCase(), pile = el.dataset.pile!;
-  const press = (act: string) => el.querySelector<HTMLElement>(`.sheet:last-of-type [data-act="${act}"],:scope>.acts [data-act="${act}"]`)?.click();
+  const press = (act: string) => el.querySelector<HTMLElement>(`.sheet[data-top] [data-act="${act}"],:scope>.acts [data-act="${act}"]`)?.click();
   if (e.key === 'Enter' || (e.key === ' ' && pile)) { e.preventDefault(); if (pile) openFan(pile); else open(+el.dataset.id!); return; }
   if (k === 'm') { e.preventDefault(); if (pile) takeMat(pile === matStack ? null : pile); else press('mat'); return; }
-  if (k === 's' && !pile) { e.preventDefault(); press('stackto'); return; }
+  if (k === 's') { e.preventDefault(); press('stackto'); return; }
+  if (k === 'o' && pile) { e.preventDefault(); pullTop(pile); return; }
   if ((k === 'p' || e.key === ' ') && !pile) { e.preventDefault(); press('peek'); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && !pile) { e.preventDefault(); const n = nearest(el, 'ArrowRight') || nearest(el, 'ArrowLeft'); press('close'); n?.focus(); return; }
 }, true);
 
 view.addEventListener('click', (e) => {
+  const po = (e.target as HTMLElement).closest<HTMLElement>('[data-pullout]'); if (po) { pullTop(po.dataset.pullout!); return; }
   const tm = (e.target as HTMLElement).closest<HTMLElement>('[data-takemat]'); if (tm) { takeMat(tm.dataset.takemat! === matStack ? null : tm.dataset.takemat!); return; }
   const l = (e.target as HTMLElement).closest<HTMLElement>('[data-lab]'); if (l) { startRename(l.dataset.lab!); return; }
   const es = (e.target as HTMLElement).closest<HTMLElement>('.ess .sheet'); if (es) { open(+es.dataset.id!); return; }
@@ -784,6 +795,7 @@ function zoomTo(z: number, at?: { x: number; y: number }) {
 const zoomBy = (f: number, at?: { x: number; y: number }) => zoomTo(zoom * f, at);
 view.addEventListener('wheel', (e) => {
   if (mode !== 'desk' || !(e.ctrlKey || e.metaKey)) return;
+  if (!e.ctrlKey && (e.target as HTMLElement).closest('.pile')) return; // ⌘ + scroll over a stack flips it (below)
   e.preventDefault(); // or the browser zooms the whole page
   const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY; // lines / pages → pixels
   zoomBy(Math.min(1.25, Math.max(0.8, Math.exp(-dy * 0.01))), { x: e.clientX, y: e.clientY });
@@ -795,10 +807,10 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === '0') { e.preventDefault(); zoomTo(1); }
 });
 
-// Alt + scroll over a stack flips which sheet is on top. Plain scroll moves the desk.
+// ⌘ (or Alt) + scroll over a stack flips which sheet is on top. Plain scroll moves the desk.
 let acc = 0;
 view.addEventListener('wheel', (e) => {
-  if (mode !== 'desk' || !e.altKey) return;
+  if (mode !== 'desk' || e.ctrlKey || !(e.altKey || e.metaKey)) return;
   const p = (e.target as HTMLElement).closest<HTMLElement>('.pile'); if (!p || (e.target as HTMLElement).closest<HTMLElement>('input')) return;
   e.preventDefault();
   acc += e.deltaY; if (Math.abs(acc) < 40) return;
@@ -807,7 +819,7 @@ view.addEventListener('wheel', (e) => {
   acc = 0; save(); render();
 }, { passive: false });
 
-// dragging: plain drag grabs one sheet (top of a stack), Shift + drag grabs the stack
+// dragging: a plain drag on a stack moves the whole stack; ⌘/Ctrl (or Alt) + drag takes just the top sheet
 view.addEventListener('pointerdown', (e) => {
   if (mode !== 'desk' || e.button > 0 || (e.target as HTMLElement).closest<HTMLElement>('.acts,.lab,.pmat,input')) return;
   const hit = (e.target as HTMLElement).closest<HTMLElement>('#desk>.sheet,#desk>.pile');
@@ -820,8 +832,8 @@ view.addEventListener('pointerdown', (e) => {
     addEventListener('pointermove', mv); addEventListener('pointerup', up); e.preventDefault();
     return;
   }
-  const pile = hit.dataset.pile!, whole = !!(pile && e.shiftKey);
-  const el = pile && !whole ? hit.querySelector<HTMLElement>('.sheet:last-of-type')! : hit, r = el.getBoundingClientRect();
+  const pile = hit.dataset.pile!, whole = !!(pile && !(e.metaKey || e.ctrlKey || e.altKey));
+  const el = pile && !whole ? hit.querySelector<HTMLElement>('.sheet[data-top]')! : hit, r = el.getBoundingClientRect();
   drag = { hit, el, pile, whole, id: pile && !whole ? stacks[pile].order[0] : +hit.dataset.id!, dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, moved: false };
   $('#desk').setPointerCapture(e.pointerId); e.preventDefault();
 });
@@ -924,7 +936,7 @@ function renderMat() {
   box.innerHTML = `<button class="mathandle" id="mathandle" aria-expanded="${box.classList.contains('open')}"><b>${own ? esc(own.name) : 'Focus mat'}</b><span>${count}</span></button>
     <div class="matpanel"><div class="mathead"><h2>${own ? esc(own.name) : 'Focus mat'} <small>${own ? `${items.length} sheets` : `${items.length} of ${cfg.matSize}`}</small></h2><button class="btn" id="matsleep" ${items.length ? '' : 'disabled'} title="Alt+Shift+S">Sleep all</button></div>
     ${own ? `<p class="mathelp">Only this stack is on your mat. Closed tabs aren't replaced, and sheets you add here join the stack.</p><button class="btn" id="matletgo">Let go of the mat</button>` : ''}
-    <p class="mathelp">${canTuck && cfg.matOnlyTabs ? 'These are the tabs in your tab bar.' : 'Your working set.'} Drag a sheet here or press its mat button. ${own ? '' : 'Shift + drag a stack here to give it the whole mat. '}Drag one out to take it off.</p>
+    <p class="mathelp">${canTuck && cfg.matOnlyTabs ? 'These are the tabs in your tab bar.' : 'Your working set.'} Drag a sheet here or press its mat button. ${own ? '' : 'Drag a stack here to give it the whole mat. '}Drag one out to take it off.</p>
     <div class="matlist">${items.map((s) => `<div class="matitem" data-mid="${s.id}">${sheet(s)}</div>`).join('') || '<p class="mathelp">Empty. Drop sheets here.</p>'}</div></div>`;
   $('#mathandle').onclick = () => { cfg.matOpen = box.classList.toggle('open'); saveSettings(api, cfg); renderMat(); };
   $('#matletgo')?.addEventListener('click', () => takeMat(null));
