@@ -432,7 +432,8 @@ async function renderSettings() {
 
     <details class="fold" data-fold="more" ${folds.more ? 'open' : ''}><summary>Shortcuts and memory</summary>
     <section class="sg"><h3>Shortcuts</h3>
-    <p class="stat">Alt+Shift+D opens the desk. Alt+Shift+F sets your focus. Alt+Shift+S sleeps everything on the mat except the tab you're on. Alt+Shift+Z sleeps the tab you're on and jumps to the next one. Give a stack the whole mat with its ◆ button, or Shift + drag it onto the mat.</p></section>
+    <div id="keys"></div>
+    <p class="stat">On the desk: arrows move between sheets, Enter opens, Space peeks, M puts a sheet on the mat, Delete closes, / searches. Give a stack the whole mat with its ◆ button, or Shift + drag it onto the mat.</p></section>
     <section class="sg"><h3>Memory</h3>
     <p class="stat">Saves only the top of each page, about 10–20 KB per tab. ${bites.length} pictures saved · ${kb.toLocaleString()} KB</p>
     <button class="btn" id="clearpics">Clear saved pictures</button></section>
@@ -440,6 +441,7 @@ async function renderSettings() {
   box.scrollTop = keep;
   $('#setclose').onclick = toggleSettings;
   box.querySelectorAll('.fold').forEach((d) => (d.ontoggle = () => (folds[d.dataset.fold] = d.open)));
+  renderKeys();
   if ($('#aitest')) $('#aitest').onclick = async () => {
     const out = $('#airesult');
     out.textContent = 'Testing…';
@@ -488,6 +490,53 @@ async function renderSettings() {
     if (k === 'aiOn') renderSettings(); // un-grey the AI-only switches
   };
 }
+// ---------- your own shortcuts ----------
+// Firefox lets extensions change their shortcuts (commands.update). Chrome doesn't: link to its page.
+const SHORT = { 'open-desk': 'Open the desk', focus: 'Set your focus', 'sleep-mat': 'Sleep the focus mat', 'sleep-tab': 'Sleep this tab and jump to the next' };
+const isMac = /Mac/.test(navigator.platform);
+function keyCombo(e) {
+  const mods = [];
+  if (e.ctrlKey) mods.push(isMac ? 'MacCtrl' : 'Ctrl');
+  if (e.metaKey) mods.push('Command');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey) mods.push('Shift');
+  let k = e.code.startsWith('Key') ? e.code.slice(3) : e.code.startsWith('Digit') ? e.code.slice(5)
+    : /^F\d{1,2}$/.test(e.code) ? e.code : { Comma: 'Comma', Period: 'Period', Space: 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', Insert: 'Insert', Delete: 'Delete' }[e.code];
+  if (!k) return null;
+  if (!mods.some((m) => m !== 'Shift') && !/^F\d/.test(k)) return { err: 'Hold Ctrl, Alt or ⌘ too.' };
+  return { combo: [...mods, k].join('+') };
+}
+const pretty = (c) => !c ? 'Not set' : isMac ? c.replace('Command', '⌘').replace('MacCtrl', '⌃').replace('Alt', '⌥').replace('Shift', '⇧').replaceAll('+', ' ') : c.replaceAll('+', ' + ');
+async function renderKeys() {
+  const box = $('#keys'); if (!box) return;
+  const cmds = await api.commands?.getAll?.().catch(() => []) || [];
+  const canSet = typeof api.commands?.update === 'function';
+  box.innerHTML = cmds.filter((c) => SHORT[c.name]).map((c) => `<div class="keyrow"><span>${SHORT[c.name]}</span>
+    <button class="btn sm keybtn" data-cmd="${c.name}" ${canSet ? '' : 'disabled'} aria-label="${SHORT[c.name]}: ${esc(pretty(c.shortcut))}. ${canSet ? 'Press to change' : ''}">${esc(pretty(c.shortcut))}</button>
+    ${canSet ? `<button class="btn sm" data-keyreset="${c.name}">Reset</button>` : ''}</div>`).join('')
+    + (canSet ? '<p class="stat" id="keyhint" role="status">Press a shortcut button, then the keys you want. Escape cancels.</p>' : '<p class="stat">Change these at chrome://extensions/shortcuts.</p>');
+  box.onclick = async (e) => {
+    const rs = e.target.closest('[data-keyreset]');
+    if (rs) { await api.commands.reset(rs.dataset.keyreset).catch(() => {}); renderKeys(); return; }
+    const b = e.target.closest('[data-cmd]'); if (!b) return;
+    b.textContent = 'Press keys…'; b.classList.add('rec');
+    const hint = $('#keyhint');
+    const rec = async (ev) => {
+      if (['Shift', 'Control', 'Alt', 'Meta'].includes(ev.key)) return;
+      ev.preventDefault(); ev.stopPropagation();
+      if (ev.key === 'Escape') { done(); renderKeys(); return; }
+      const k = keyCombo(ev);
+      if (!k) { hint.textContent = 'That key can\'t be used. Try a letter, number or F-key.'; return; }
+      if (k.err) { hint.textContent = k.err; return; }
+      done();
+      try { await api.commands.update({ name: b.dataset.cmd, shortcut: k.combo }); renderKeys(); }
+      catch (err) { renderKeys(); setTimeout(() => ($('#keyhint').textContent = `The browser didn't take ${pretty(k.combo)}. It may be in use already.`), 0); }
+    };
+    const done = () => removeEventListener('keydown', rec, true);
+    addEventListener('keydown', rec, true);
+  };
+}
+
 function toggleSettings() {
   const box = $('#settings'), open = box.hidden;
   box.hidden = !open; $('#gear').setAttribute('aria-expanded', open);

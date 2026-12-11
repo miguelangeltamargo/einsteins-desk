@@ -313,3 +313,9 @@ body.mat-bottom #toast{bottom:64px}
 
 /* one place for reduced motion: no movement, instant changes */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0s!important;animation-duration:0s!important;scroll-behavior:auto!important}}
+
+/* shortcuts you can change */
+.keyrow{display:flex;align-items:center;gap:8px;padding:6px 0}
+.keyrow>span{flex:1}
+.keybtn{min-width:110px;font-family:ui-monospace,monospace}
+.keybtn.rec{border-color:var(--ring);background:#ffffff26}
