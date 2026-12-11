@@ -15,6 +15,8 @@ export const DEFAULTS = {
     messy: false, // "Messy desk": loose sheets sit at slight angles
     matOpen: true, // the focus mat starts open, so your working set is the first thing you see
     earlier: false, // sheets you haven't touched for a day go into an "Earlier" stack
+    sheetSize: 's', // sheets on the desk: 's' small (roomy desk), 'm' medium, 'l' large
+    studio: true, // a sidebar of stacks on the left; peeks open in a details panel on the right
     deskC1: '#23392f', deskC2: '#1b2e26', // desk gradient (top → bottom)
     matC1: '#14211b', matC2: '#0e1814', // focus mat gradient
     mode: 'lean', // 'lean' = top bite only; 'full' (coming) = scrollable sheets, summaries
@@ -25,6 +27,7 @@ export const DEFAULTS = {
     ntOff: [], // sections you turned off
     ntFold: [], // sections folded to their title
     ntBg: 'paper', // 'paper' = light, like the website; 'plain' = desk colors; 'photo' = a photo from Unsplash (network, opt-in)
+    ntLayout: 'page', // 'page' = sections (default); 'spot' = Spotlight: one find box, your focus and mat, nothing else
     ntV2: true, // set once the 'paper' look has been offered (see withDefaults)
     ntTopic: 'nature', // one of TOPICS in photo.ts
     ntEvery: 'day', // new photo on every new 'tab', every 'hour' or every 'day'

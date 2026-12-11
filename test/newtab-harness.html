@@ -19,7 +19,7 @@
   const store = {
     mat: [100, 101, 102, 103], focus: { text: 'Fix the stale closure bug', at: now },
     ntPins: [{ url: 'https://mail.home/', title: 'Inbox', d: 'mail.home' }, { url: 'https://cal.home/', title: 'Calendar', d: 'cal.home' }, { url: 'https://gitbox.io/me', title: 'My repos', d: 'gitbox.io' }],
-    settings: photo ? { ntBg: 'photo' } : undefined,
+    settings: photo ? { ntBg: 'photo' } : new URLSearchParams(location.search).has('spot') ? { ntLayout: 'spot', ntV2: true, ntBg: new URLSearchParams(location.search).get('spot') || 'paper' } : undefined,
   };
   window.__store = store; window.__log = [];
   window.chrome = {

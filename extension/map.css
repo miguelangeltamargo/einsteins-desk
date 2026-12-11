@@ -75,3 +75,9 @@ main{position:relative;flex:1}
 #empty p{margin:0;max-width:34em}
 @media (max-width:700px){#q{width:120px}#legend{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Inside the desk's Trail view */
+body.embed{background:transparent}
+body.embed .brand h1,body.embed #desk{display:none}
+body.embed header{background:none;min-height:52px}
+body.embed .brand p::before{display:none}

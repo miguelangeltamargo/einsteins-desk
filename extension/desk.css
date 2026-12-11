@@ -365,3 +365,90 @@ body.no-help .tipsq{display:none}
 .zoom .btn:last-child{border-radius:0 var(--r) var(--r) 0}
 .zoom #zreset{min-width:52px;box-shadow:inset 1px 0 var(--line),inset -1px 0 var(--line)}
 
+
+/* ---------- sheet size (Settings → Look) ---------- */
+@media(min-width:701px){#desk .sheet{--s:var(--ds,.56)}#desk .pile{width:calc(320px*var(--ds,.56));height:calc(240px*var(--ds,.56))}}
+
+/* ---------- studio: stacks sidebar + details panel ---------- */
+:root{--sidew:232px;--inspw:340px}
+#side{display:none}
+#insp[hidden]{display:none}
+@media(min-width:901px){
+body.studio #side{display:flex;flex-direction:column;gap:18px;position:fixed;left:0;top:max(0px,var(--hh,57px));bottom:0;width:var(--sidew);padding:16px 10px 16px;border-right:1px solid var(--line);background:rgb(0 0 0/.16);overflow-y:auto;z-index:130}
+body.studio .surface{margin-left:calc(var(--sidew) + 42px)}
+body.studio.mat-bottom .surface{margin-left:var(--sidew)}
+body.studio.insp-open .surface{margin-right:var(--inspw)}
+body.studio.mat-left #mat{left:var(--sidew)}
+body.studio.mat-left #mat.open{top:max(0px,var(--hh,57px))}
+body.studio.mat-bottom #mat{left:calc(50% + var(--sidew)/2)}
+body.studio.mat-bottom #mat.open{left:var(--sidew)}
+body.studio.insp-open.mat-bottom #mat{left:calc(50% + (var(--sidew) - var(--inspw))/2)}
+body.studio.insp-open.mat-bottom #mat.open{left:var(--sidew);right:var(--inspw)}
+body.studio header{position:relative;z-index:135}
+#insp{position:fixed;right:0;top:max(0px,var(--hh,57px));bottom:0;width:var(--inspw);padding:0 20px 28px;background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;z-index:140;box-shadow:-20px 0 40px rgb(0 0 0/.25)}
+}
+@media(max-width:900px){#insp{display:none!important}}
+.sgrp{display:flex;flex-direction:column;gap:1px}
+.sgrp h3{display:flex;justify-content:space-between;margin:0 10px 6px;font:600 var(--fs-xs) var(--font);color:var(--muted);letter-spacing:.01em}
+.sgrp h3 small{font:inherit;font-variant-numeric:tabular-nums}
+.srow{position:relative;display:flex;align-items:center}
+.sbtn{flex:1;display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border:0;border-radius:var(--r);background:none;color:var(--ink2);font:500 var(--fs-m) var(--font);letter-spacing:var(--track-t);text-align:left;text-decoration:none;cursor:pointer;transition:background-color var(--t1),color var(--t1)}
+.sbtn:hover{background:var(--fill);color:var(--ink)}
+.sbtn[aria-pressed=true]{background:var(--fill2);color:var(--ink)}
+.sname{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sname em{font-style:normal;font-size:var(--fs-xs);color:var(--pencil);margin-left:4px}
+.sn{font-size:var(--fs-xs);color:var(--muted);font-variant-numeric:tabular-nums}
+.sico{width:18px;height:18px;flex:none;display:grid;place-items:center;border-radius:5px;background:var(--fill2);overflow:hidden}
+.sico .fav{width:14px;height:14px;border-radius:3px}
+.sico i{width:6px;height:6px;border-radius:50%;background:var(--muted)}
+.matico{background:var(--pencil)}
+.matico::after{content:"";width:8px;height:2px;border-radius:1px;background:var(--on-light);box-shadow:0 -4px 0 var(--on-light),0 4px 0 var(--on-light)}
+.looseico::after{content:"";width:8px;height:10px;border-radius:2px;border:1.5px solid var(--ink2);transform:rotate(-8deg)}
+.pinico::after{content:"";width:6px;height:6px;border-radius:50%;border:1.5px solid var(--ink2)}
+.mapico::after{content:"";width:10px;height:10px;background:radial-gradient(circle at 25% 70%,var(--ink2) 2px,transparent 2.5px),radial-gradient(circle at 75% 30%,var(--ink2) 2px,transparent 2.5px),linear-gradient(135deg,transparent 45%,var(--ink2) 45% 55%,transparent 55%)}
+.sfan{position:absolute;right:34px;width:26px;height:26px;display:grid;place-items:center;border:0;border-radius:7px;background:var(--fill2);color:var(--ink);cursor:pointer;opacity:0;transition:opacity var(--t1)}
+.sfan svg{width:15px;height:15px}
+.srow:hover .sfan,.sfan:focus-visible{opacity:1}
+.srow:hover .sn{visibility:hidden}
+.srow:hover .sfan{right:6px}
+.snone{margin:2px 10px 8px;color:var(--muted);font-size:var(--fs-s);line-height:1.4}
+.sfoot{margin-top:auto;padding-top:12px;border-top:1px solid var(--line)}
+.flash .pg,.grp.flash{animation:flash 1.3s var(--ease,ease-out)}
+@keyframes flash{0%,40%{outline:2px solid var(--pencil);outline-offset:4px}100%{outline:2px solid transparent;outline-offset:8px}}
+.sheet.sel .pg{outline:2px solid var(--pencil);outline-offset:3px}
+.ihead{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;height:52px;margin:0 -20px 4px;padding:0 12px 0 20px;background:var(--panel);font:600 var(--fs-xs) var(--font);color:var(--muted);z-index:2}
+.ihead .gear svg{width:16px;height:16px}
+.ipic{position:relative;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:var(--paper,#fff);color:#1c1c1c;box-shadow:0 0 0 1px rgb(0 0 0/.08),0 10px 24px -12px rgb(0 0 0/.6)}
+.ipic .shot{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
+#insp h2{margin:18px 0 6px;font:600 var(--fs-l)/1.3 var(--font);letter-spacing:var(--track-h);overflow-wrap:anywhere}
+.isite{display:flex;align-items:center;gap:8px;margin:0 0 16px;color:var(--ink2);font-size:var(--fs-s)}
+.isite .fav,.isite>i{width:16px;height:16px;border-radius:4px;flex:none}
+.iacts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.iacts .btn:only-child{grid-column:span 2}
+.irow{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.irow .btn{height:var(--ctl-s);font-size:var(--fs-xs);padding:0 10px}
+.imeta{margin:18px 0 14px;display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.imeta>div{display:grid;grid-template-columns:96px 1fr;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:var(--fs-s)}
+.imeta dt{color:var(--muted)}
+.imeta dd{margin:0;color:var(--ink);overflow-wrap:anywhere}
+.imeta dd .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#7fd69a;margin-right:7px;vertical-align:2px}
+.imeta a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--line3);text-underline-offset:3px}
+.imeta a:hover{text-decoration-color:var(--ink)}
+.itrail{margin-top:22px}
+.itrail h3{margin:0;font:600 var(--fs-xs) var(--font);color:var(--muted)}
+.itrail .imeta{margin-top:8px}
+.itrail .snone{margin:8px 0}
+.iurl{margin:16px 0 0;color:var(--muted);font:var(--fs-xs)/1.5 var(--mono);overflow-wrap:anywhere}
+
+/* ---------- Trail view (the trail map inside the desk) ---------- */
+.trailframe{display:block;width:100%;height:calc(100vh - max(0px,var(--hh,57px)));border:0;background:transparent}
+body.pan .trailframe{height:100%}
+body[data-mode=trail] .note,body[data-mode=trail] #mat{display:none}
+body[data-mode=trail].mat-bottom .surface{padding-bottom:0}
+body[data-mode=trail] .surface{margin-left:0}
+@media(min-width:901px){body.studio[data-mode=trail] .surface{margin-left:var(--sidew)}}
+@media(prefers-reduced-motion:reduce){.flash .pg,.grp.flash{animation:none}}
+/* a lighter focus mat along the bottom, so the desk keeps its open space */
+@media(min-width:701px){body.mat-bottom .matlist .sheet{--s:.5}body.mat-bottom #mat.open .matpanel{height:min(236px,38vh)}body.mat-bottom .matlist{gap:22px;padding-top:12px}}
+.matitem{flex:none}
+.isite>i{display:none}

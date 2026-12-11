@@ -466,3 +466,6 @@ addEventListener('resize', () => fit());
     if (!canTopic && group === 'topic')
         pressed('[data-group]', 'site');
 })();
+// Inside the desk's Trail view: no title or "Open the desk" button.
+if (new URLSearchParams(location.search).has('embed'))
+    document.body.classList.add('embed');

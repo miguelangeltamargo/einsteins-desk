@@ -5,7 +5,7 @@ import { getSettings, saveSettings, type Settings } from './settings.js';
 import { showError } from './errui.js';
 import { recentMap, cachedMap, cacheMap, type Item, type MapCache, type PlainMap } from './trail.js';
 import { currentPhoto, sized, credit, forgetPhotos, TOPICS, type Photo } from './photo.js';
-import { getBite } from './db.js';
+import { getBite, recentVisits } from './db.js';
 import { api, esc, $ } from './env.js';
 
 type Sec = 'mat' | 'pins' | 'new' | 'trail' | 'cont' | 'off';
@@ -146,8 +146,59 @@ function side() {
   return `<aside class="off sec" data-sec="off"><h2><button class="foldbtn" data-fold="off" aria-expanded="${!folded}">${ICON.fold}<span>${NAMES.off}</span></button></h2>${folded ? '' : `<div class="secbody"><p class="sub">Other paths you took lately. Not what you're on now, but here if you want them later.</p>
     ${map.bubbles.map((b) => `<div class="bubble"><h3>${esc(b.name)}</h3>${trailLine(b.trail)}${shown(b.links).map(link).join('')}</div>`).join('')}</div>`}</aside>`;
 }
+// ---------- Spotlight layout: one find box, your focus and mat, nothing else ----------
+const spot = () => cfg.ntLayout === 'spot';
+let sq = '', sTabs: browser.tabs.Tab[] = [], sVisits: { url: string; title: string; d: string; at: number; dwell: number }[] = [];
+function spotlight() {
+  const dot = (x: Item) => `<span class="sdot" style="background:hsl(${[...(x.d || 'x')].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 0) % 360} 45% 62%)"></span>`;
+  const matRows = mat.items.map((x) => { known.set(x.url, { url: x.url, title: x.title, d: x.d, fav: x.fav }); return `<a class="row srow" href="${esc(x.url)}" data-tab="${x.tabId ?? ''}">${dot(x)}<span class="st">${esc(x.title || x.url)}</span><small>${esc(x.d)}${x.kind === 'asleep' ? ' · asleep' : ''}</small></a>`; }).join('');
+  const cont = shown(plain?.cont || [])[0];
+  const chips = [...pins.slice(0, 5).map((p) => `<a class="chip" href="${esc(p.url)}">${fav(p)}${esc(p.title || p.d)}</a>`),
+    cont ? `<a class="chip" href="${esc(cont.url)}" ${cont.tabId != null ? `data-tab="${cont.tabId}"` : ''}>Pick up: ${esc((cont.title || cont.d).slice(0, 40))}</a>` : '',
+    cfg.trail ? '<a class="chip" href="map.html">Trail map</a>' : ''].join('');
+  return `<div class="spot"><p class="slabel">${mat.name ? 'Your focus' : esc(today())}</p><h1 class="sfocus">${esc(mat.name || 'What are you working on?')}</h1>
+    <label class="sbox"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="sq" type="search" value="${esc(sq)}" placeholder="Find a tab or a page you read" aria-label="Find a tab or a page you read" aria-controls="sres" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+    <div id="sres" class="slist" aria-live="polite"></div>
+    <div id="smat" class="slist">${matRows ? `<p class="slabel">On your mat</p>${matRows}` : '<p class="sub">Your focus mat is empty. Put sheets on it from the desk.</p>'}</div></div>
+    ${chips ? `<nav class="chips" aria-label="Shortcuts">${chips}</nav>` : ''}`;
+}
+async function spotFind() {
+  const q = sq.trim().toLowerCase(), res = $('#sres'), m = $('#smat');
+  if (!q) { res.innerHTML = ''; m.hidden = false; return; }
+  m.hidden = true;
+  if (!sTabs.length) { const me = await api.tabs.getCurrent().catch(() => null); sTabs = (await api.tabs.query({}).catch(() => [])).filter((t) => t.id !== me?.id && /^https?:/.test(t.url || '')); }
+  if (!sVisits.length && cfg.trail) sVisits = await recentVisits().catch(() => []);
+  const has = (s: string) => s.toLowerCase().includes(q);
+  const tabs = sTabs.filter((t) => has(`${t.title} ${t.url}`)).slice(0, 6).map((t): Item => ({ url: t.url!, title: t.title || '', tabId: t.id, fav: t.favIconUrl, d: host(t.url!), kind: t.discarded ? 'asleep' : 'open' }));
+  const seen = new Set(tabs.map((x) => x.url));
+  const read = sVisits.filter((v) => !seen.has(v.url) && has(`${v.title} ${v.url}`) && seen.add(v.url)).slice(0, 8 - tabs.length).map((v): Item => ({ url: v.url, title: v.title, d: v.d, kind: 'read', at: v.at, dwell: v.dwell }));
+  const all = [...tabs, ...read];
+  res.innerHTML = all.length ? all.map((x) => `<a class="row srow" href="${esc(x.url)}" data-tab="${x.tabId ?? ''}">${fav(x)}<span class="st">${esc(x.title || x.url)}</span><small>${esc(tag(x))}</small></a>`).join('')
+    : `<p class="sub">Nothing on your desk or trail matches "${esc(sq.trim())}". To search the web, use the address bar.</p>`;
+}
+function bindSpot() {
+  const i = document.getElementById('sq') as HTMLInputElement | null; if (!i) return;
+  i.oninput = () => { sq = i.value; spotFind(); };
+  i.onkeydown = (e) => {
+    const first = $('#sres').querySelector<HTMLAnchorElement>('a.row');
+    if (e.key === 'Enter' && first) { e.preventDefault(); first.click(); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); (first || $('#smat').querySelector<HTMLElement>('a.row'))?.focus(); }
+    if (e.key === 'Escape' && i.value) { i.value = sq = ''; spotFind(); }
+  };
+  if (sq) spotFind();
+}
+out.addEventListener('keydown', (e) => { // arrows move through the results
+  const a = (e.target as Element).closest<HTMLElement>('.slist a.row'); if (!a || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+  e.preventDefault();
+  const list = [...out.querySelectorAll<HTMLElement>('.slist:not([hidden]) a.row')], k = list.indexOf(a) + (e.key === 'ArrowDown' ? 1 : -1);
+  (k < 0 ? $('#sq') : list[k])?.focus();
+});
+addEventListener('keydown', (e) => { if (e.key === '/' && spot() && !(e.target as Element).matches('input,select,textarea')) { e.preventDefault(); $('#sq').focus(); } });
+
 function draw() {
   known.clear();
+  document.body.classList.toggle('spotlight', spot());
+  if (spot()) { const had = document.activeElement?.id === 'sq'; out.innerHTML = spotlight(); bindSpot(); if (had || !document.activeElement || document.activeElement === document.body) $<HTMLInputElement>('#sq').focus({ preventScroll: true }); return; }
   const keepFocus = document.activeElement?.closest('[data-fold],[data-i]') ? (document.activeElement as HTMLElement) : null;
   const sel = keepFocus?.dataset.fold ? `[data-fold="${keepFocus.dataset.fold}"]` : keepFocus?.closest<HTMLElement>('[data-i]') ? `[data-i="${keepFocus.closest<HTMLElement>('[data-i]')!.dataset.i}"] .pinl` : '';
   const on = order().filter((k) => !cfg.ntOff.includes(k)), none = '<p class="sub">Every section is turned off. Press Arrange to bring some back.</p>';
@@ -257,11 +308,15 @@ function renderArrange() {
       <button class="ic" data-move="${k}" data-d="1" aria-label="Move ${NAMES[k]} down" title="Move down" ${i >= a.length - 2 ? 'disabled' : ''}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}</li>`;
   }).join('');
   const rad = (v: string, label: string, sub: string) => `<label class="opt"><input type="radio" name="ntBg" value="${v}" ${cfg.ntBg === v ? 'checked' : ''}><span>${label}<small>${sub}</small></span></label>`;
+  const lay = (v: string, label: string, sub: string) => `<label class="opt"><input type="radio" name="ntLayout" value="${v}" ${cfg.ntLayout === v ? 'checked' : ''}><span>${label}<small>${sub}</small></span></label>`;
   arr.innerHTML = `<div class="arrhead"><h2 id="arrtitle">Arrange this page</h2><button class="btn" id="arrdone">Done</button></div>
     <h3>Sections</h3>
     <ol class="seclist">${list}</ol>
     <p class="sub">Pin a page with the pin next to it. Drag pinned pages to reorder them, or use Alt + arrow keys.</p>
     ${hidden.size ? `<button class="btn" id="unhide">Show ${hidden.size} hidden ${hidden.size === 1 ? 'page' : 'pages'} again</button>` : ''}
+    <h3>Layout</h3>
+    ${lay('page', 'Full page', 'Your focus, mat, pins and trail.')}
+    ${lay('spot', 'Spotlight', 'One find box and your focus mat. Everything else stays out of the way.')}
     <h3>Background</h3>
     ${rad('paper', 'Paper', 'Light and quiet, like the Einstein\'s Desk website.')}
     ${rad('plain', 'Desk colors', 'The same colors as your desk. Change them in the desk\'s settings.')}
@@ -291,6 +346,7 @@ arr.addEventListener('click', (e) => { const b = (e.target as Element).closest<H
 arr.addEventListener('change', async (e) => {
   const t = e.target as HTMLInputElement;
   if (t.dataset.show) { const k = t.dataset.show; cfg.ntOff = t.checked ? cfg.ntOff.filter((x) => x !== k) : [...cfg.ntOff, k]; save(); draw(); return; }
+  if (t.name === 'ntLayout') { cfg.ntLayout = t.value; await save(); draw(); renderArrange(); return; }
   if (t.name === 'ntBg') { cfg.ntBg = t.value; await save(); if (t.value !== 'photo') forgetPhotos(); applyBg(); draw(); renderArrange(); return; }
   if (t.id === 'nttopic') { cfg.ntTopic = t.value; await save(); applyBg(true); return; }
   if (t.id === 'ntevery') { cfg.ntEvery = t.value; save(); }
