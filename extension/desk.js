@@ -2,7 +2,7 @@
 import { allBites, clearBites, allTexts, recentVisits, clearVisits } from './db.js';
 import { DEFAULTS, getSettings, saveSettings, withDefaults } from './settings.js';
 import { showError } from './errui.js';
-import { testConnection, focusStack, AI_DATA, needsDataConsent, SEARCH_DATA } from './ai.js';
+import { testConnection, focusStack, AI_DATA, needsDataConsent, SEARCH_DATA, hasDataConsent, hasSearchConsent } from './ai.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
 const $ = (q) => document.querySelector(q), view = $('#view'), tools = $('#tools');
@@ -930,6 +930,24 @@ $('#q').onkeydown = (e) => {
 };
 document.addEventListener('keydown', (e) => { if (e.key === '/' && !e.target.matches('input')) { e.preventDefault(); $('#searchbtn').click(); } });
 
+// AI is on but Firefox no longer has your OK (a reload or reinstall can drop it). Browsers only
+// let an extension ask from a click, so show a bar with a button instead of asking on load.
+async function checkConsent() {
+  document.querySelector('.consent')?.remove();
+  if (!needsDataConsent || !cfg.aiOn) return;
+  const need = [];
+  if (!(await hasDataConsent())) need.push(...AI_DATA);
+  if (cfg.aiSearch && !(await hasSearchConsent())) need.push(...SEARCH_DATA);
+  if (!need.length) return;
+  const bar = document.createElement('div');
+  bar.className = 'consent'; bar.setAttribute('role', 'status');
+  bar.innerHTML = '<span>AI is on, but Firefox needs your OK again to send page data to your model server.</span><button class="btn go">Allow</button><button class="btn">Turn AI off</button>';
+  const [allow, off] = bar.querySelectorAll('button');
+  allow.onclick = () => api.permissions.request({ data_collection: need }).catch(() => false).then((ok) => { if (ok) { bar.remove(); toast('Thanks. AI features are back.'); } });
+  off.onclick = () => { cfg.aiOn = false; saveSettings(api, cfg); bar.remove(); render(); };
+  document.querySelector('header').after(bar);
+}
+
 // First run: a three-step card (desk, mat, sleep). Shown once.
 async function welcome() {
   const { welcomed } = await api.storage.local.get('welcomed'); if (welcomed) return;
@@ -954,4 +972,5 @@ getSettings(api).then((s) => { cfg = s; applyLook(); $('#mat').classList.toggle(
     if (u.has('settings') && $('#settings').hidden) toggleSettings();
   })
   .then(() => welcome())
+  .then(() => checkConsent())
   .then(() => api.runtime.sendMessage({ type: 'backfill' }).catch(() => {}));
