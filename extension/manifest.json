@@ -42,6 +42,17 @@
   "chrome_url_overrides": {
     "newtab": "newtab.html"
   },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://cloudstructured.com/einsteinsdesk/claim/*"
+      ],
+      "js": [
+        "claim.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
   "commands": {
     "open-desk": {
       "suggested_key": {
