@@ -3,7 +3,7 @@
 body{margin:0;min-height:100vh;background:radial-gradient(120% 70% at 30% 0%,var(--desk),var(--desk2)) fixed;color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:1080px;margin:0 auto;padding:48px 20px}
 header{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
-h1{font:750 22px system-ui,sans-serif;margin:0;color:#fff}
+h1{font:600 22px system-ui,sans-serif;margin:0;color:#fff}
 h2{font:600 13px system-ui,sans-serif;color:var(--mute);margin:28px 0 4px;text-transform:uppercase;letter-spacing:.04em}
 .btn{font:500 14px system-ui,sans-serif;border:1px solid #ffffff2e;background:#ffffff14;color:var(--ink);padding:9px 14px;border-radius:10px;cursor:pointer}
 .btn:hover{background:#ffffff24}
@@ -46,3 +46,4 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--ring);outline-offse
 .skel span b{display:block;height:10px;border-radius:5px;background:#ffffff14;margin:4px 0;width:70%}
 .skel span b+b{width:40%;height:8px}
 @media (prefers-reduced-motion:no-preference){.skel{animation:pulse 1.2s ease-in-out infinite alternate}@keyframes pulse{to{opacity:.55}}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0s!important;animation-duration:0s!important}}
