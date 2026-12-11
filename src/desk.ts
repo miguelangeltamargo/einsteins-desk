@@ -52,6 +52,8 @@ const host = (u = '') => { try { return new URL(u).hostname.replace(/^www\./, ''
 const colorFor = (h: string) => { let x = 0; for (const ch of h) x = (x * 31 + ch.charCodeAt(0)) >>> 0; return `hsl(${x % 360} 42% 36%)`; };
 const canSleep = typeof api.tabs.discard === 'function';
 const canHide = typeof api.tabs.hide === 'function'; // Firefox / Zen only
+// Where tabs can't be hidden (Chrome), off-mat tabs go into a collapsed "Desk" tab group instead.
+const canTuck = canHide || (typeof api.tabs.group === 'function' && !!api.tabGroups);
 let cfg: Settings = { ...DEFAULTS };
 const cfgAny = () => cfg as unknown as Record<string, any>; // for settings keyed by name
 const hex = (v: string, d: string) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : d);
@@ -440,7 +442,7 @@ async function renderSettings() {
     ${rad('tabBarHow', 'auto', 'Pick for me', 'Zen gets a folder, Firefox hides them.')}
     ${rad('tabBarHow', 'folder', 'Into a collapsed "Desk" folder', 'Zen\'s sidebar shows hidden tabs anyway, so this is the way to clear it there.')}
     ${rad('tabBarHow', 'hide', 'Hidden from the tab bar', 'Works in Firefox. Zen may still show them.')}` : ''}
-    ${chk('matOnlyTabs', 'Tab bar shows only the sheets on my focus mat', canHide ? 'Everything else stays open on the desk. Pinned tabs always stay.' : 'Needs Firefox or Zen. Chrome and Safari don\'t let extensions hide tabs.', !canHide)}
+    ${chk('matOnlyTabs', 'Tab bar shows only the sheets on my focus mat', canHide ? 'Everything else stays open on the desk. Pinned tabs always stay.' : canTuck ? 'Everything else waits in a collapsed "Desk" group in the tab bar, still open. Pinned tabs always stay.' : 'Needs Firefox, Zen or Chrome. Safari doesn\'t let extensions hide or group tabs.', !canTuck)}
     ${chk('matFull', 'Keep the mat full', 'When a sheet leaves the mat, your next most recent tab takes its place. Not while a stack has the mat.')}</section>
 
     <section class="sg"><h3>Pinned tabs</h3>
@@ -538,8 +540,9 @@ async function renderKeys() {
   box.innerHTML = cmds.filter((c) => SHORT[c.name!]).map((c) => `<div class="keyrow"><span>${SHORT[c.name!]}</span>
     <button class="btn sm keybtn" data-cmd="${c.name}" ${canSet ? '' : 'disabled'} aria-label="${SHORT[c.name!]}: ${esc(pretty(c.shortcut))}. ${canSet ? 'Press to change' : ''}">${esc(pretty(c.shortcut))}</button>
     ${canSet ? `<button class="btn sm" data-keyreset="${c.name}">Reset</button>` : ''}</div>`).join('')
-    + (canSet ? '<p class="stat" id="keyhint" role="status">Press a shortcut button, then the keys you want. Escape cancels.</p>' : '<p class="stat">Change these at chrome://extensions/shortcuts.</p>');
+    + (canSet ? '<p class="stat" id="keyhint" role="status">Press a shortcut button, then the keys you want. Escape cancels.</p>' : '<p class="stat">This browser sets extension shortcuts on its own page. <button class="btn sm" id="browserkeys">Change shortcuts</button></p>');
   box.onclick = async (e) => {
+    if ((e.target as HTMLElement).id === 'browserkeys') { api.tabs.create({ url: 'chrome://extensions/shortcuts' }).catch(() => toast('Open chrome://extensions/shortcuts to change them.')); return; }
     const rs = (e.target as HTMLElement).closest<HTMLElement>('[data-keyreset]');
     if (rs) { await api.commands.reset(rs.dataset.keyreset!).catch(() => {}); renderKeys(); return; }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-cmd]'); if (!b) return;
@@ -851,7 +854,7 @@ view.addEventListener('pointercancel', () => { if (drag) clearTimeout(drag.armT)
 // keep in step with the browser
 for (const ev of ['onCreated', 'onRemoved', 'onActivated', 'onMoved', 'onAttached', 'onDetached']) (api.tabs as any)[ev]?.addListener(syncSoon);
 api.tabs.onUpdated.addListener((id, ch) => { if (ch.title || ch.status === 'complete' || 'audible' in ch || ch.mutedInfo || 'discarded' in ch || ch.favIconUrl) syncSoon(); });
-api.runtime.onMessage.addListener((m) => { if (m?.type === 'bite') syncSoon(); if (m?.type === 'open-focus') askFocus(); });
+api.runtime.onMessage.addListener((m) => { if (m?.type === 'bite') syncSoon(); if (m?.type === 'open-focus') askFocus(); if (m?.type === 'desk-open') deskOpen(m); });
 
 api.storage.onChanged?.addListener((ch) => {
   if (ch.settings) { cfg = withDefaults(ch.settings.newValue); applyLook(); }
@@ -883,7 +886,7 @@ function renderMat() {
   box.innerHTML = `<button class="mathandle" id="mathandle" aria-expanded="${box.classList.contains('open')}"><b>${own ? esc(own.name) : 'Focus mat'}</b><span>${count}</span></button>
     <div class="matpanel"><div class="mathead"><h2>${own ? esc(own.name) : 'Focus mat'} <small>${own ? `${items.length} sheets` : `${items.length} of ${cfg.matSize}`}</small></h2><button class="btn" id="matsleep" ${items.length ? '' : 'disabled'} title="Alt+Shift+S">Sleep all</button></div>
     ${own ? `<p class="mathelp">Only this stack is on your mat. Closed tabs aren't replaced, and sheets you add here join the stack.</p><button class="btn" id="matletgo">Let go of the mat</button>` : ''}
-    <p class="mathelp">${canHide && cfg.matOnlyTabs ? 'These are the tabs in your tab bar.' : 'Your working set.'} Drag a sheet here or press its mat button. ${own ? '' : 'Shift + drag a stack here to give it the whole mat. '}Drag one out to take it off.</p>
+    <p class="mathelp">${canTuck && cfg.matOnlyTabs ? 'These are the tabs in your tab bar.' : 'Your working set.'} Drag a sheet here or press its mat button. ${own ? '' : 'Shift + drag a stack here to give it the whole mat. '}Drag one out to take it off.</p>
     <div class="matlist">${items.map((s) => `<div class="matitem" data-mid="${s.id}">${sheet(s)}</div>`).join('') || '<p class="mathelp">Empty. Drop sheets here.</p>'}</div></div>`;
   $('#mathandle').onclick = () => { cfg.matOpen = box.classList.toggle('open'); saveSettings(api, cfg); renderMat(); };
   $('#matletgo')?.addEventListener('click', () => takeMat(null));
@@ -925,6 +928,11 @@ function openFocus() {
 function askFocus() {
   if (!cfg.aiOn) { toast('Turn on AI in Settings (gear, top right) to use Focus.'); return; }
   closeFan(); openFocus();
+}
+// From the address bar ("d focus …"): run it straight away for that text.
+function focusFor(text: string) {
+  if (!cfg.aiOn) { toast('Turn on AI in Settings (gear, top right) to use Focus.'); return; }
+  closeFan(); $('#focus').hidden = false; runFocus(text.slice(0, 200));
 }
 function closeFocus() { focusRun++; $('#focus').hidden = true; }
 $('#focus').addEventListener('click', (e) => { if ((e.target as HTMLElement).id === 'focus' || (e.target as HTMLElement).closest<HTMLElement>('[data-fclose]')) closeFocus(); });
@@ -996,6 +1004,12 @@ function showPicks(focus: string, res: FocusResult, run: number) {
 
 // ---------- search ----------
 function setQuery(v: string) { q = v.trim().toLowerCase(); render(); }
+// What the address bar or the toolbar asked the desk to show (see openDesk in background.ts).
+function deskOpen(o: { focus?: string | true; q?: string; stack?: string }) {
+  if (o.focus === true) askFocus(); else if (o.focus) focusFor(o.focus);
+  if (o.q) { $('#search').classList.add('open'); $<HTMLInputElement>('#q').value = o.q; setQuery(o.q); }
+  if (o.stack && stacks[o.stack]) openFan(o.stack);
+}
 $('#searchbtn').onclick = () => { $('#search').classList.add('open'); $('#q').focus(); };
 $('#q').oninput = (e) => setQuery((e.target as HTMLInputElement).value);
 $('#q').onkeydown = (e) => {
@@ -1029,7 +1043,7 @@ async function welcome() {
   c.className = 'welcome'; c.setAttribute('aria-label', 'Welcome');
   c.innerHTML = `<h2>Welcome to your desk</h2><ol>
     <li><b>The desk</b> holds every open tab as a sheet. Drop one sheet on another to make a stack.</li>
-    <li><b>The focus mat</b> holds what you're working on now. ${canHide ? 'Your tab bar shows only these.' : ''} Drag sheets onto it, or press a stack's mat button.</li>
+    <li><b>The focus mat</b> holds what you're working on now. ${canTuck ? 'Your tab bar shows only these.' : ''} Drag sheets onto it, or press a stack's mat button.</li>
     <li><b>Sleep</b> (moon) frees a tab's memory. A green dot means the tab is loaded; no dot means it's asleep.</li></ol>
     <button class="btn go" id="welcomeok">Got it</button>`;
   document.body.appendChild(c);
@@ -1040,9 +1054,9 @@ async function welcome() {
 getSettings(api).then((s) => { cfg = s; applyLook(); $('#mat').classList.toggle('open', !!cfg.matOpen); })
   .then(() => sync(true))
   .then(() => {
-    const u = new URLSearchParams(location.search);
-    if (u.has('focus') || u.has('settings')) history.replaceState(null, '', location.pathname);
-    if (u.has('focus')) askFocus();
+    const u = new URLSearchParams(location.search), f = u.get('focus');
+    if (location.search) history.replaceState(null, '', location.pathname);
+    deskOpen({ focus: f === '1' ? true : f || undefined, q: u.get('q') || undefined, stack: u.get('stack') || undefined });
     if (u.has('settings') && $('#settings').hidden) toggleSettings();
   })
   .then(() => welcome())

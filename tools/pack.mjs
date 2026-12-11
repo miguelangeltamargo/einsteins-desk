@@ -1,7 +1,7 @@
 // Makes one folder + zip per browser from extension/, each with the manifest that browser wants.
 // The code is shared; only manifest.json differs:
 //   firefox (Zen, Firefox): background "scripts", tab hiding, tab right-click menu
-//   chrome:  background "service_worker", no Firefox-only permissions or settings
+//   chrome:  background "service_worker", contextMenus instead of menus, no Firefox-only settings
 //   safari:  same as chrome; the Xcode wrapper is made from dist/safari by safari-web-extension-converter
 import { readFileSync, writeFileSync, rmSync, mkdirSync, cpSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -14,10 +14,10 @@ const builds = {
   chrome: (m) => {
     delete m.background.scripts;
     delete m.browser_specific_settings;
-    m.permissions = m.permissions.filter((p) => !firefoxOnly.includes(p));
+    m.permissions = [...m.permissions.filter((p) => !firefoxOnly.includes(p)), 'contextMenus'];
   },
 };
-builds.safari = builds.chrome;
+builds.safari = (m) => { builds.chrome(m); m.permissions = m.permissions.filter((p) => p !== 'tabGroups'); };
 
 for (const [name, tweak] of Object.entries(builds)) {
   const dir = `dist/${name}`;

@@ -4,6 +4,7 @@ import { getBite, putBite, deleteBite, allBites, getText, putText, deleteText, a
 import { getSettings } from './settings.js';
 import { cacheMap } from './trail.js';
 import { api } from './env.js';
+import { setupOmnibox, type DeskOpen } from './omnibox.js';
 import type { Settings } from './settings.js';
 
 type Tab = browser.tabs.Tab;
@@ -215,6 +216,8 @@ async function backfill() {
 // On Firefox/Zen the tab bar shows only the mat (tabs.hide). We only ever hide tabs
 // that were visible and only show tabs *we* hid, so Zen workspaces are never touched.
 const canHide = typeof api.tabs.hide === 'function';
+// Chrome can't hide tabs but has tab groups: there the off-mat tabs always go into the "Desk" group.
+const canGroup = typeof api.tabs.group === 'function' && !!api.tabGroups;
 const deskUrl = () => api.runtime.getURL('desk.html');
 // Tabs inside a Zen folder or split view are left alone: hiding them leaves an empty box
 // (the group container) in Zen's tab bar.
@@ -226,9 +229,10 @@ const grouped = (t: Tab) => t.groupId != null && t.groupId !== -1 && !deskGroups
 // "Desk" folder instead (a tab group, which Zen shows as a folder).
 let isZen: boolean | null = null;
 async function tuckMode(cfg: Settings): Promise<'hide' | 'folder'> {
+  if (!canHide) return 'folder';
   if (cfg.tabBarHow === 'hide' || cfg.tabBarHow === 'folder') return cfg.tabBarHow;
   if (isZen === null) isZen = /zen/i.test((await api.runtime.getBrowserInfo?.().catch(() => null))?.name || '');
-  return isZen && typeof api.tabs.group === 'function' && api.tabGroups ? 'folder' : 'hide';
+  return isZen && canGroup ? 'folder' : 'hide';
 }
 const matEligible = (t?: Tab): t is Tab & { id: number } => !!t && !t.pinned && !grouped(t) && t.url !== deskUrl();
 let matQ: Promise<unknown> = Promise.resolve();
@@ -288,7 +292,7 @@ async function markOut(id: number, out = true) {
 }
 
 async function applyHide(mat: number[], tabs: Tab[], cfg: Settings): Promise<void> {
-  if (!canHide) return;
+  if (!canHide && !canGroup) return; // Safari: the mat is a list on the desk only
   if ((await tuckMode(cfg)) === 'folder') return applyFolder(mat, tabs, cfg);
   await untuckAll(tabs);
   const { peekHidden = [] } = await api.storage.local.get('peekHidden');
@@ -310,7 +314,7 @@ async function applyHide(mat: number[], tabs: Tab[], cfg: Settings): Promise<voi
 // Folder mode: off-mat tabs go into a collapsed "Desk" folder per window; mat tabs come out.
 async function applyFolder(mat: number[], tabs: Tab[], cfg: Settings) {
   const { peekHidden = [] } = await api.storage.local.get('peekHidden');
-  if (peekHidden.length) { await api.tabs.show(peekHidden).catch(() => {}); await api.storage.local.set({ peekHidden: [] }); }
+  if (peekHidden.length && canHide) { await api.tabs.show(peekHidden).catch(() => {}); await api.storage.local.set({ peekHidden: [] }); }
   const keepSet = new Set(mat), byWin = new Map<number, { tuck: number[]; out: number[] }>();
   for (const t of tabs) {
     if (t.id == null || t.windowId == null || t.pinned || grouped(t) || t.url === deskUrl()) continue; // user folders, split views, pinned: left alone
@@ -374,18 +378,22 @@ async function sleepTab(tab?: Tab) {
 }
 
 // Right-click a tab in the tab bar → "Sleep tab" (Firefox/Zen; Chrome has no tab context menu).
-const menus = api.menus;
+// Chrome calls it contextMenus and only gets the toolbar icon's "Set my focus…".
+const tabMenus = !!api.menus;
+const menus: typeof browser.menus | undefined = api.menus ?? (api as any).contextMenus;
 function setupMenus() {
   if (!menus) return;
   menus.removeAll().then(() => {
-    menus.create({ id: 'sleep-tab', title: 'Sleep tab', contexts: ['tab'] });
-    menus.create({ id: 'off-mat', title: 'Take off focus mat', contexts: ['tab'] });
+    if (tabMenus) {
+      menus.create({ id: 'sleep-tab', title: 'Sleep tab', contexts: ['tab'] });
+      menus.create({ id: 'off-mat', title: 'Take off focus mat', contexts: ['tab'] });
+    }
     menus.create({ id: 'focus', title: '✦ Set my focus…', contexts: ['action'] }); // right-click the toolbar icon
   }).catch(() => {});
 }
 menus?.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === 'sleep-tab') sleepTab(tab);
-  if (info.menuItemId === 'focus') openDesk(true);
+  if (info.menuItemId === 'focus') openDesk({ focus: true });
   if (info.menuItemId === 'off-mat' && tab?.id != null) { const id0 = tab.id; await markOut(id0); matUpdate((m) => m.filter((id) => id !== id0)); }
 });
 
@@ -418,22 +426,28 @@ api.tabs.onUpdated.addListener((tabId, change, tab) => {
 });
 api.tabs.onRemoved.addListener((tabId) => { deleteBite(tabId).catch(() => {}); deleteText(tabId).catch(() => {}); });
 
-// focus = true opens the desk with the "What's your focus today?" box already up.
-async function openDesk(focus = false) {
+// Opens (or switches to) the desk. focus: true shows the "What's your focus today?" box,
+// focus: 'text' runs it for that text, q searches the desk, stack fans that stack out.
+async function openDesk(o: DeskOpen = {}) {
   const url = api.runtime.getURL('desk.html');
   const existing = (await api.tabs.query({})).find((t) => (t.url || '').startsWith(url));
   if (existing) {
     await api.tabs.update(existing.id!, { active: true });
     await api.windows.update(existing.windowId!, { focused: true });
-    if (focus) api.runtime.sendMessage({ type: 'open-focus' }).catch(() => {});
+    if (o.focus || o.q || o.stack) api.runtime.sendMessage({ type: 'desk-open', ...o }).catch(() => {});
   } else {
-    await api.tabs.create({ url: focus ? url + '?focus=1' : url });
+    const p = new URLSearchParams();
+    if (o.focus) p.set('focus', o.focus === true ? '1' : o.focus);
+    if (o.q) p.set('q', o.q);
+    if (o.stack) p.set('stack', o.stack);
+    await api.tabs.create({ url: p.size ? `${url}?${p}` : url });
   }
 }
 api.action.onClicked.addListener(() => openDesk());
+setupOmnibox(openDesk);
 api.commands?.onCommand.addListener((cmd) => {
   if (cmd === 'open-desk') openDesk();
-  if (cmd === 'focus') openDesk(true);
+  if (cmd === 'focus') openDesk({ focus: true });
   if (cmd === 'sleep-mat') sleepMat();
   if (cmd === 'sleep-tab') api.tabs.query({ active: true, currentWindow: true }).then(([t]) => sleepTab(t));
 });
@@ -441,7 +455,7 @@ api.runtime.onMessage.addListener((msg: any, sender: browser.runtime.MessageSend
   if (msg?.type === 'add-key') { addKey(msg, sender).then(sendResponse); return true; } // sendResponse: Chrome ignores returned promises
   if (msg?.type === 'backfill') { backfill(); backfillTexts(); }
   if (msg?.type === 'map-refresh') mapSoon(2000); // a new tab used the cached map: refresh it for the next one
-  if (msg?.type === 'texts') return backfillTexts().then(() => true); // desk waits for fresh text before a focus run
+  if (msg?.type === 'texts') { backfillTexts().then(() => sendResponse(true)); return true; } // desk waits for fresh text before a focus run
   if (msg?.type === 'mat-add') matUpdate((m) => [...([] as number[]).concat(msg.ids).reverse().reduce((acc, id) => [id, ...acc.filter((x) => x !== id)], m)]);
   if (msg?.type === 'mat-remove') markOut(msg.id).then(() => matUpdate((m) => m.filter((id) => id !== msg.id)));
   if (msg?.type === 'mat-sleep') sleepMat();
