@@ -3,10 +3,11 @@
 A browser extension that shows open tabs as sheets of paper on a desk instead of a strip of tab titles. Built for a user with ADHD: see where you were at a glance, keep only a few tabs "in hand", leave the rest on the desk.
 
 ## Layout
+- `src/*.ts`: the extension's code, in TypeScript. `tsc` compiles each file 1:1 into `extension/*.js` (readable, comments kept, no bundler). **Edit `src/`, never `extension/*.js`**, then run `npm run build`. The compiled JS is checked in so the extension loads without a build. `src/env.ts` holds the shared `api`, `esc()` and `$()`.
 - `extension/`: Manifest V3, one codebase for **Zen/Firefox, Safari, Chrome** (test in that order).
   - `background.js`: captures each tab's "bite" (top of the page) and owns the **focus mat** (`mat` in storage: up to N tab ids, most recent first; on Firefox/Zen the tab bar shows only the mat via `tabs.hide`). The desk page changes the mat only by messaging the background (`mat-add`, `mat-remove`, `mat-sleep`).
   - `desk.html/.css/.js`: the desk + grid page. `settings.js`: shared settings and defaults. `db.js`: IndexedDB store for bites.
-  - `core.wasm`: built from `core/`, checked in so the extension loads without a build.
+  - `*.js`: compiled from `src/` (see above). `core.wasm`: built from `core/`, checked in so the extension loads without a build.
 - `core/`: Rust → `wasm32-unknown-unknown`, **no dependencies, no wasm-bindgen**. Raw exports: `alloc`, `dealloc`, `downscale`, `dhash`, `hamming`.
 - `prototype/desk.html`: clickable design prototype with fake sites (published as a claude.ai artifact).
 - `test/harness.html`: runs the real desk page against a fake `chrome.*` API. Serve the repo root (`python3 -m http.server 8765`) and open `/test/harness.html`.
@@ -16,7 +17,8 @@ A browser extension that shows open tabs as sheets of paper on a desk instead of
 
 ## Commands
 ```bash
-./build.sh                                   # build core.wasm, then dist/ zips per browser (tools/pack.mjs) + source zip
+npm ci && npm run build                      # compile src/*.ts -> extension/*.js (npm run check = types only)
+./build.sh                                   # tsc, build core.wasm, then dist/ zips per browser (tools/pack.mjs) + source zip
 cargo test --manifest-path core/Cargo.toml   # Rust tests
 npx web-ext lint -s extension                # Firefox manifest/code lint
 npx web-ext run -s extension -f /Applications/Zen.app/Contents/MacOS/zen   # launch Zen with a temp profile
@@ -28,7 +30,7 @@ npx web-ext run -s extension -f /Applications/Zen.app/Contents/MacOS/zen   # lau
 - **The focus mat is the working set** (default 8 sheets). Visiting a tab puts it on the mat, and the oldest falls off onto the desk. The browser's tab bar mirrors the mat. Only hide tabs that were visible, only show tabs we hid. Never touch tabs hidden by Zen workspaces. Never hide pinned or audible tabs.
 - **Everything optional is a setting.** New features get a toggle in the settings panel.
 - Tab titles and URLs are untrusted: always run them through `esc()` before putting them into HTML.
-- Use `globalThis.browser ?? globalThis.chrome`. Feature-detect APIs (`tabs.captureTab`, `tabs.hide`, `tabs.discard`) instead of sniffing the browser.
+- Use `api` from `src/env.ts` (`globalThis.browser ?? globalThis.chrome`). Feature-detect APIs (`tabs.captureTab`, `tabs.hide`, `tabs.discard`) instead of sniffing the browser.
 
 ## Style
-Plain ES modules, no framework, no bundler. Keep files small and readable; comments explain *why*.
+TypeScript compiled by plain `tsc` (pinned in package.json) to ES modules: no framework, no bundler, no runtime dependencies. Keep files small and readable; comments explain *why*.

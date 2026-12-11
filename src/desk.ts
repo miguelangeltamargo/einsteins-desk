@@ -1,0 +1,1050 @@
+// Einstein's Desk page: your real tabs as sheets. Ported from prototype/desk.html.
+import { allBites, clearBites, allTexts, recentVisits, clearVisits } from './db.js';
+import { DEFAULTS, getSettings, saveSettings, withDefaults, type Settings } from './settings.js';
+import { showError } from './errui.js';
+import { testConnection, focusStack, AI_DATA, needsDataConsent, SEARCH_DATA, hasDataConsent, hasSearchConsent, type FocusResult, type FocusPick } from './ai.js';
+import { api, esc, $ as q$, type DetailedError } from './env.js';
+type DataPerm = browser._manifest.OptionalDataCollectionPermission;
+
+// One open tab, drawn as a sheet of paper.
+interface Sheet {
+  id: number; win: number; t: string; d: string; url: string; fav?: string; at: number;
+  audio: boolean; muted: boolean; live: boolean; active: boolean; img: string | null; c: string;
+  st: string | null; hidden: boolean; pinned: boolean; grouped: boolean;
+  x: number; y: number; r: number;
+}
+// A pile of sheets. `order` is top first; x/y is where the pile sits on the desk.
+interface Stack { name: string; order: number[]; x?: number; y?: number; cols?: number }
+interface Drag {
+  hit: HTMLElement; el: HTMLElement; pile?: string; whole: boolean; id: number;
+  dx: number; dy: number; x0: number; y0: number; moved: boolean;
+  tgt?: HTMLElement | null; armed?: HTMLElement | null; armT?: ReturnType<typeof setTimeout>;
+}
+type Snap = { stacks: Record<string, Stack>; sheets: [number, string | null, number, number, number][]; mat: string | null };
+type FocusKey = { pile?: string; id?: string; inMat?: boolean };
+
+const $ = q$, view = $('#view'), tools = $('#tools');
+const IC: Record<string, string> = {
+  star: '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+  starOn: '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="currentColor"/></svg>',
+  stack: '<svg viewBox="0 0 24 24"><rect x="7" y="4" width="13" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 9v8a2 2 0 0 0 2 2h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  snd: '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
+  muted: '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>',
+  peek: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>',
+  zz: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" fill="currentColor"/></svg>',
+  mat: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 9v6M9 12h6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  onmat: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5" fill="currentColor"/><path d="M8.5 12.2l2.3 2.3 4.7-4.8" stroke="#141714" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+
+let S: Sheet[] = [], stacks: Record<string, Stack> = {}, looseCols: number | null = null, mode = 'desk', deskH = 560, fanK: string | null = null, pendingRename: string | null = null, selfId: number | null = null;
+let drag: Drag | null = null, needSync = false, seed = 7, matIds: number[] = [], matStack: string | null = null, q = '';
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+let ES: Sheet[] = []; // pinned tabs (Zen Essentials + Pinned): never on the desk itself
+let earlierOut = new Set<number>(); // sheets you pulled out of the Earlier stack stay out
+const folds: Record<string, boolean> = { look: false, ai: false, more: false }; // which settings sections are open
+let pinOpen = false, deskOff = 0, panShift = 0, centered = false; // pan mode: left room before the desk's 0 point
+let essSites: string[] = []; // sites you marked as Essentials (the tabs API can't tell them from Pinned)
+const isEss = (s: Sheet) => essSites.includes(s.d);
+const byId = (id: number | string | undefined): Sheet => (S.find((s) => s.id == id) ?? ES.find((s) => s.id == id)) as Sheet;
+const urls = new Map<number, { at: number; url: string }>(); // tabId -> { at, url } object URLs for bite images
+const host = (u = '') => { try { return new URL(u).hostname.replace(/^www\./, '') || u; } catch { return u || ''; } };
+const colorFor = (h: string) => { let x = 0; for (const ch of h) x = (x * 31 + ch.charCodeAt(0)) >>> 0; return `hsl(${x % 360} 42% 36%)`; };
+const canSleep = typeof api.tabs.discard === 'function';
+const canHide = typeof api.tabs.hide === 'function'; // Firefox / Zen only
+let cfg: Settings = { ...DEFAULTS };
+const cfgAny = () => cfg as unknown as Record<string, any>; // for settings keyed by name
+const hex = (v: string, d: string) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : d);
+function applyLook() {
+  document.body.classList.toggle('no-title', !cfg.showTitle);
+  document.body.classList.toggle('no-help', !cfg.showHelp);
+  document.body.classList.toggle('footer', cfg.showFooter);
+  document.body.classList.toggle('pan', !!cfg.deskPan);
+  document.body.classList.toggle('mat-left', cfg.matSide === 'left');
+  document.body.classList.toggle('mat-bottom', cfg.matSide !== 'left');
+  const r = document.documentElement.style;
+  r.setProperty('--desk', hex(cfg.deskC1, DEFAULTS.deskC1)); r.setProperty('--desk2', hex(cfg.deskC2, DEFAULTS.deskC2));
+  r.setProperty('--mat1', hex(cfg.matC1, DEFAULTS.matC1)); r.setProperty('--mat2', hex(cfg.matC2, DEFAULTS.matC2));
+}
+
+// ---------- data ----------
+async function sync(initial = false) {
+  if (drag) { needSync = true; return; }
+  const [tabs, bites, saved, cur, m] = await Promise.all([
+    api.tabs.query({}), allBites().catch(() => []),
+    initial ? api.storage.local.get('desk') : null,
+    initial ? api.tabs.getCurrent() : null,
+    api.storage.local.get(['mat', 'essSites', 'matStack', 'deskGroups']),
+  ]);
+  matIds = m?.mat || []; essSites = m?.essSites || []; matStack = m?.matStack || null;
+  let savedPos: Record<number, { x: number; y: number; r: number }> = {};
+  if (initial) {
+    selfId = cur?.id ?? null;
+    const d = saved?.desk || {};
+    stacks = d.stacks || {}; looseCols = d.looseCols ?? null; savedPos = d.pos || {}; earlierOut = new Set(d.earlierOut || []);
+  }
+  const prev = new Map(S.map((s) => [s.id, s]));
+  const bmap = new Map(bites.map((b) => [b.tabId, b]));
+  for (const [id, u] of urls) if (!bmap.has(id)) { URL.revokeObjectURL(u.url); urls.delete(id); }
+  const deskUrl = api.runtime.getURL('');
+  const all = tabs.filter((t): t is browser.tabs.Tab & { id: number } => t.id != null && t.id !== selfId && !(t.url || '').startsWith(deskUrl)).map((t, i): Sheet => {
+    const b = bmap.get(t.id);
+    let img: string | null = null;
+    if (b) {
+      let u = urls.get(t.id);
+      if (!u || u.at !== b.at) { if (u) URL.revokeObjectURL(u.url); u = { at: b.at, url: URL.createObjectURL(b.blob) }; urls.set(t.id, u); }
+      img = u.url;
+    }
+    const p = prev.get(t.id), sp = savedPos[t.id], d = host(t.url);
+    return {
+      id: t.id, win: t.windowId as number, t: t.title || t.url || 'Untitled', d, url: t.url || '', fav: t.favIconUrl,
+      at: t.lastAccessed || Date.now() - i * 1000, audio: !!t.audible, muted: !!t.mutedInfo?.muted,
+      live: !t.discarded, active: !!t.active, img, c: colorFor(d), st: null, hidden: !!t.hidden, pinned: !!t.pinned, grouped: t.groupId != null && t.groupId !== -1 && !(m?.deskGroups || []).includes(t.groupId),
+      x: (p?.x ?? sp?.x) as number, y: (p?.y ?? sp?.y) as number, r: p?.r ?? sp?.r ?? (rnd() - 0.5) * 6,
+    };
+  });
+  ES = all.filter((s) => s.pinned);
+  S = all.filter((s) => !s.pinned);
+  const ids = new Set(S.map((s) => s.id));
+  for (const k in stacks) {
+    stacks[k].order = stacks[k].order.filter((id) => ids.has(id));
+    stacks[k].order.forEach((id) => (byId(id).st = k));
+  }
+  fileEarlier();
+  cleanStacks();
+  placeNew();
+  $('#count').textContent = `${S.length} sheets · ${S.filter((s) => s.live).length} loaded`;
+  render();
+  if (!$("#fan").hidden) renderFan();
+  if (initial) save();
+}
+let syncT: ReturnType<typeof setTimeout> | undefined;
+const syncSoon = () => { clearTimeout(syncT); syncT = setTimeout(() => sync(false), 200); };
+
+let saveT: ReturnType<typeof setTimeout> | undefined;
+const deskState = () => ({ stacks, looseCols, earlierOut: [...earlierOut], pos: Object.fromEntries(S.filter((s) => !s.st).map((s) => [s.id, { x: s.x, y: s.y, r: s.r }])) });
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => api.storage.local.set({ desk: deskState() }), 250);
+}
+// Right away, for when the background must see the new stacks before the next step.
+const saveNow = () => { clearTimeout(saveT); return api.storage.local.set({ desk: deskState() }); };
+
+// ---------- layout ----------
+const small = () => matchMedia('(max-width:700px)').matches;
+function slots(n: number): [number, number][] {
+  const sw = small() ? 128 : 179, sh = small() ? 96 : 134, cw = sw + (small() ? 20 : 34), ch = sh + (small() ? 50 : 62);
+  const W = Math.max(view.clientWidth, 320), cols = Math.max(1, Math.floor((W - 24) / cw)), pad = Math.max(16, (W - cols * cw) / 2 + 8);
+  deskH = Math.max(560, Math.ceil(n / cols) * ch + 40);
+  return Array.from({ length: n }, (_, i) => [pad + (i % cols) * cw + (rnd() - 0.5) * 8, 24 + Math.floor(i / cols) * ch + (rnd() - 0.5) * 8]);
+}
+function placeNew() { // give new tabs a free spot without moving anything the user placed
+  const missing = S.filter((s) => !s.st && s.x == null);
+  const items = [...Object.values(stacks), ...S.filter((s) => !s.st && s.x != null)];
+  const sl = slots(items.length + missing.length);
+  let i = 0;
+  for (const m of missing) {
+    while (i < sl.length && items.some((it) => Math.abs((it.x ?? 0) - sl[i][0]) < 90 && Math.abs((it.y ?? 0) - sl[i][1]) < 70)) i++;
+    const p = sl[i++] || [20 + rnd() * 200, deskH - 180];
+    m.x = p[0]; m.y = p[1]; items.push(m);
+  }
+  if (Object.values(stacks).some((st) => st.x == null)) {
+    const sp = slots(Object.keys(stacks).length);
+    Object.values(stacks).forEach((st, j) => { if (st.x == null) [st.x, st.y] = sp[j]; });
+  }
+}
+function layoutAll() {
+  const items: (Sheet | { pk: string })[] = [...Object.keys(stacks).map((pk) => ({ pk })), ...S.filter((s) => !s.st).sort((a, b) => b.at - a.at)];
+  slots(items.length).forEach((p, i) => { const it = items[i]; if ('pk' in it) { stacks[it.pk].x = p[0]; stacks[it.pk].y = p[1]; } else { it.x = p[0]; it.y = p[1]; it.r = (rnd() - 0.5) * 6; } });
+}
+// Snapshot of stacks and sheet spots, so Spread out and Group by site can be undone.
+function snap(): Snap {
+  return { stacks: JSON.parse(JSON.stringify(stacks)), sheets: S.map((s) => [s.id, s.st, s.x, s.y, s.r]), mat: matStack };
+}
+function restore(sn: Snap) {
+  stacks = sn.stacks;
+  const m = new Map(sn.sheets.map((a) => [a[0], a]));
+  S.forEach((s) => { const a = m.get(s.id); if (a) [, s.st, s.x, s.y, s.r] = a; else s.st = null; });
+  for (const k in stacks) stacks[k].order = stacks[k].order.filter((id) => byId(id));
+  cleanStacks(); save(); render();
+  if (sn.mat && stacks[sn.mat] && matStack !== sn.mat) takeMat(sn.mat);
+}
+// Spread out unstacks everything. It can be undone, and the mat lets go if its stack is gone.
+function spread() {
+  const sn = snap(), n = Object.keys(stacks).length;
+  stacks = {}; S.forEach((s) => (s.st = null)); layoutAll(); save();
+  if (matStack) saveNow().then(() => matSend({ type: 'mat-stack', key: null }));
+  return n ? { sn, msg: `Spread out ${n} stack${n > 1 ? 's' : ''}.${sn.mat ? ' The focus mat let go of its stack.' : ''}` } : null;
+}
+// Group by site stacks only loose sheets. Stacks you made stay as they are.
+function groupBySite() {
+  const sn = snap();
+  const by: Record<string, Sheet[]> = {};
+  S.filter((s) => !s.st).forEach((s) => (by[s.d] ??= []).push(s));
+  let n = 0;
+  Object.entries(by).filter(([, a]) => a.length > 1).forEach(([d, a]) => {
+    let k = 'site:' + d;
+    if (stacks[k]) { stacks[k].order.push(...a.sort((x, y) => y.at - x.at).map((s) => s.id)); } // add to its own site stack
+    else stacks[k] = { name: d, order: a.sort((x, y) => y.at - x.at).map((s) => s.id) };
+    a.forEach((s) => (s.st = k)); n++;
+  });
+  layoutAll(); save();
+  return n ? { sn, msg: `Grouped loose sheets into ${n} site stack${n > 1 ? 's' : ''}. Your own stacks stayed as they were.` } : null;
+}
+// "Earlier": loose sheets you haven't touched for a day go into one stack (if that setting is on).
+function fileEarlier() {
+  if (!cfg.earlier) return;
+  const old = S.filter((s) => !s.st && !s.active && !matIds.includes(s.id) && !earlierOut.has(s.id) && Date.now() - s.at > 864e5);
+  if (!old.length) return;
+  const st = (stacks.earlier ??= { name: 'Earlier', order: [] });
+  old.sort((a, b) => b.at - a.at).forEach((s) => { st.order.push(s.id); s.st = 'earlier'; });
+  for (const id of [...earlierOut]) if (!byId(id)) earlierOut.delete(id);
+}
+function pullFromStack(s: Sheet) { if (!s.st) return; if (s.st === 'earlier') earlierOut.add(s.id); const st = stacks[s.st]; st.order = st.order.filter((id) => id !== s.id); s.st = null; }
+function cleanStacks() {
+  for (const k in stacks) {
+    const st = stacks[k];
+    if (st.order.length === 1) { const s = byId(st.order[0]); s.st = null; s.x = st.x ?? 0; s.y = st.y ?? 0; s.r = (rnd() - 0.5) * 6; }
+    if (st.order.length < 2) delete stacks[k];
+  }
+}
+function rename(k: string, v: string) { v = v.trim(); if (v && stacks[k]) { stacks[k].name = v.slice(0, 40); save(); } }
+
+// ---------- sheets ----------
+const ago = (s: Sheet) => { const m = Math.round((Date.now() - s.at) / 60000); return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + 'd ago'; };
+const isFresh = (s: Sheet) => Date.now() - s.at < 10 * 60000;
+const fav = (s: Sheet) => (s.fav && /^(https?:|data:)/.test(s.fav) ? `<img class="fav" src="${esc(s.fav)}" alt="">` : '<i></i>');
+const face = (s: Sheet) => s.img
+  ? `<img class="shot" src="${s.img}" alt="" decoding="async" draggable="false">`
+  : `<div class="bar" style="background:${s.c}">${fav(s)}${esc(s.d)}</div><div class="in"><p class="h">${esc(s.t)}</p><p class="nopic">${s.live ? 'Visit this tab once to save its top.' : 'Asleep. Its picture appears after you visit it.'}</p></div>`;
+const essBtn = (s: Sheet) => `<button class="act es ${isEss(s) ? 'on' : ''}" data-act="ess" data-id="${s.id}" aria-label="${isEss(s) ? 'Unmark' : 'Mark'} ${esc(s.t)} as Essential" data-tip="${isEss(s) ? 'Unmark as Essential' : 'Mark as Essential'}">${isEss(s) ? IC.starOn : IC.star}</button>`;
+const onMat = (s: Sheet) => matIds.includes(s.id);
+const hit = (s: Sheet) => !q || `${s.t} ${s.d} ${s.url}`.toLowerCase().includes(q);
+const matBtn = (s: Sheet) => s.pinned || s.grouped ? (s.pinned ? essBtn(s) : '') : `<button class="act mt ${onMat(s) ? 'on' : ''}" data-act="mat" data-id="${s.id}" aria-label="${onMat(s) ? 'Take off' : 'Put on'} the focus mat" data-tip="${onMat(s) ? 'Take off the focus mat' : 'Put on the focus mat'} (M)">${onMat(s) ? IC.onmat : IC.mat}</button>`;
+const stackBtn = (s: Sheet) => s.pinned || s.grouped ? '' : `<button class="act sk" data-act="stackto" data-id="${s.id}" aria-label="Move ${esc(s.t)} to a stack" aria-haspopup="menu" data-tip="Move to stack (S)">${IC.stack}</button>`;
+const acts = (s: Sheet) => `<div class="acts">${matBtn(s)}${stackBtn(s)}<button class="act pk" data-act="peek" data-id="${s.id}" aria-label="Peek at ${esc(s.t)}" data-tip="Peek (Space)">${IC.peek}</button>${s.audio || s.muted ? `<button class="act snd ${s.muted ? 'off' : ''}" data-act="mute" data-id="${s.id}" aria-label="${s.muted ? 'Unmute' : 'Mute'} ${esc(s.t)}" data-tip="${s.muted ? 'Unmute' : 'Mute'}">${s.muted ? IC.muted : IC.snd}</button>` : ''}${canSleep && s.live && !s.active ? `<button class="act zz" data-act="sleep" data-id="${s.id}" aria-label="Put ${esc(s.t)} to sleep" data-tip="Sleep (frees its memory)">${IC.zz}</button>` : ''}<button class="act x" data-act="close" data-id="${s.id}" aria-label="Close ${esc(s.t)}" data-tip="Close tab (Delete)">${IC.x}</button></div>`;
+const sheet = (s: Sheet, extra = '') => `<div class="sheet ${isFresh(s) ? 'fresh' : ''} ${s.active ? 'active' : ''} ${hit(s) ? '' : 'miss'}" data-id="${s.id}" ${/tabindex/.test(extra) ? '' : `tabindex="0" role="button" aria-label="${esc(s.t)}, ${esc(s.d)}. Enter to go to it"`} ${extra}><div class="pg">${face(s)}</div><div class="cap">${s.live ? '<i class="dot" title="Loaded"></i><span class="vh">Loaded. </span>' : ''}${esc(s.t)} <small>· ${esc(s.d)} · ${ago(s)}</small></div>${acts(s)}</div>`;
+const byRecent = () => [...S].sort((a, b) => b.at - a.at);
+
+// ---------- render ----------
+function render() {
+  document.querySelectorAll<HTMLElement>('.modes button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m! === mode)));
+  // Re-rendering replaces the HTML; keep the page and every stack box where you had them scrolled.
+  const wy = scrollY, vx = view.scrollLeft, vy = view.scrollTop, tops: Record<string, number> = {}, fo = focusKey();
+  view.querySelectorAll<HTMLElement>('.grp').forEach((g) => (tops[g.dataset.g!] = g.querySelector<HTMLElement>('.gbody')!.scrollTop));
+  mode === 'desk' ? renderDesk() : renderGrid();
+  // On narrow windows the tips move into a "?" popover.
+  const help = tools.querySelector<HTMLElement>('.help')!;
+  if (help) tools.insertAdjacentHTML('beforeend', `<details class="tipsq"><summary aria-label="Tips" title="Tips">?</summary><div class="tippop">${help.innerHTML.replaceAll(' · ', '<br>')}</div></details>`);
+  if (cfg.aiOn) { tools.insertAdjacentHTML('afterbegin', '<button class="btn go" id="focusbtn" title="Gather the sheets for what you\'re working on into one stack">✦ Focus</button>'); $('#focusbtn').onclick = openFocus; }
+  view.querySelectorAll<HTMLElement>('.grp').forEach((g) => { if (tops[g.dataset.g!]) g.querySelector<HTMLElement>('.gbody')!.scrollTop = tops[g.dataset.g!]; });
+  scrollTo(scrollX, wy); view.scrollLeft = vx + panShift; view.scrollTop = vy; panShift = 0;
+  if (mode === 'desk' && cfg.deskPan && !centered && S.length) { centered = true; view.scrollLeft = deskOff; } // open in the top middle
+  renderMat();
+  if (fo) refocus(fo);
+  if (pendingRename && mode === 'desk') { const k = pendingRename; pendingRename = null; startRename(k); }
+}
+function renderDesk() {
+  tools.innerHTML = `<button class="btn" id="spread">Spread out</button><button class="btn" id="bysite">Group by site</button><span class="help">Drop a sheet on another to stack · <kbd>Alt</kbd>+scroll a stack to flip · <kbd>Shift</kbd>+drag moves a stack · keys: arrows, <kbd>Enter</kbd>, <kbd>M</kbd> mat, <kbd>Space</kbd> peek</span>`;
+  const piles = Object.entries(stacks).map(([k, st]) => {
+    const items = st.order.map(byId), shown = items.slice(0, 4).reverse(), n = shown.length;
+    const found = q ? items.filter(hit).length : 0;
+    return `<div class="pile ${q && !found ? 'miss' : ''} ${k === matStack ? 'onmat' : ''}" data-pile="${esc(k)}" tabindex="0" role="button" aria-label="Stack ${esc(st.name)}, ${items.length} sheets. Enter to fan it out" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `tabindex="-1" style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${cfg.messy ? (i - n + 1) * 2.5 : 0}deg)"`)).join('')}<div class="labrow"><span class="lab" data-lab="${esc(k)}" title="Click to rename">${esc(st.name)} <small>· ${found ? found + ' found of ' : ''}${items.length}${k === matStack ? ' · on your mat' : ''}</small></span><button class="pmat ${k === matStack ? 'on' : ''}" data-takemat="${esc(k)}" data-tip="${k === matStack ? 'Let go of the focus mat' : 'Give this stack the whole focus mat'} (M)" aria-label="${k === matStack ? 'Let go of the focus mat' : `Give ${esc(st.name)} the whole focus mat`}">${(k === matStack) ? IC.onmat : IC.mat}</button></div></div>`;
+  }).join('');
+  const loose = S.filter((s) => !s.st).map((s) => sheet(s, `style="left:${s.x}px;top:${s.y}px;transform:rotate(${cfg.messy ? s.r : 0}deg)"`)).join('');
+  const maxY = Math.max(0, ...S.filter((s) => !s.st).map((s) => s.y), ...Object.values(stacks).map((s) => s.y ?? 0));
+  const box = (name: string, items: Sheet[], tip: string) => items.length ? `<section class="ess" aria-label="${name}"><h2>${name} <small>${items.length} · ${tip}</small></h2><div class="essrow">${items.filter(hit).map((s) => sheet(s)).join('')}</div></section>` : '';
+  const pinnedAll = [...ES.filter(isEss), ...ES.filter((s) => !isEss(s))]; // Essentials (starred) first
+  const boxes = `<div class="essboxes">${box('Pinned tabs', pinnedAll, 'starred ones are your Essentials')}</div>`;
+  const icons = ES.slice(0, 24).map((s) => fav(s)).join('');
+  const ess = !ES.length || cfg.pinned === 'hide' ? '' : cfg.pinned === 'box' ? boxes
+    : `<details class="essline" ${pinOpen ? 'open' : ''}><summary><b>Pinned tabs</b> <small>${ES.length}</small><span class="essicons">${icons}</span></summary>${boxes}</details>`;
+  // Spread-out desk: starts the size of the screen, grows (with room to spare) as sheets reach its edges.
+  const maxX = Math.max(0, ...S.filter((s) => !s.st).map((s) => s.x), ...Object.values(stacks).map((s) => s.x ?? 0));
+  // In pan mode there's a screen's worth of desk on each side, and the page opens in the top middle.
+  const vw = view.clientWidth, minX = Math.min(0, ...S.filter((s) => !s.st).map((s) => s.x), ...Object.values(stacks).map((s) => s.x ?? 0));
+  const off = cfg.deskPan ? Math.max(vw, 200 - minX) : 0;
+  const size = cfg.deskPan ? `width:${Math.max(vw * 2, maxX + 420)}px;height:${Math.max(view.clientHeight - 4, deskH, maxY + 320)}px` : `height:${Math.max(deskH, maxY + 200)}px`;
+  const quote = cfg.showQuote ? '<p class="quote">“If a cluttered desk is a sign of a cluttered mind, of what, then, is an empty desk a sign?” <span>Laurence J. Peter</span></p>' : '';
+  const deskHtml = `<div id="desk" style="${size}">${piles}${loose}${S.length ? '' : '<div class="empty">No other tabs open. Open a few sites and they will land here.</div>'}${quote}</div>`;
+  view.innerHTML = cfg.deskPan
+    ? `<div class="panwrap"><div class="panfix" style="width:${vw}px">${ess}</div><div class="deskwrap" style="padding-left:${off}px">${deskHtml}</div></div>`
+    : `${ess}${deskHtml}`;
+  panShift = cfg.deskPan ? off - deskOff : 0; deskOff = off;
+  view.querySelector<HTMLElement>('.essline')?.addEventListener('toggle', (e) => (pinOpen = (e.target as HTMLDetailsElement).open));
+  const undoable = (r: { sn: Snap; msg: string } | null, none: string) => { render(); if (r) toast(r.msg, () => restore(r.sn)); else toast(none); };
+  $('#spread').onclick = () => undoable(spread(), 'Nothing is stacked, so it is already spread out.');
+  $('#bysite').onclick = () => undoable(groupBySite(), 'No loose sheets share a site.');
+}
+function startRename(k: string) {
+  const lab = view.querySelector<HTMLElement>(`.lab[data-lab="${CSS.escape(k)}"]`)!;
+  if (!lab || !stacks[k]) return;
+  const i = document.createElement('input');
+  i.className = 'labin'; i.value = stacks[k].name; i.maxLength = 40; i.setAttribute('aria-label', 'Stack name');
+  lab.replaceWith(i); i.focus(); i.select();
+  let done = false;
+  const finish = (ok: boolean) => { if (done) return; done = true; if (ok) rename(k, i.value); render(); };
+  i.onkeydown = (e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); };
+  i.onblur = () => finish(true);
+}
+
+// grid
+// Default shape: 2 rows for small stacks; big stacks spread as wide as the screen allows.
+function fitCols() {
+  const cw = small() ? 160 : 199, gutter = Math.max(innerWidth * 0.05, 16);
+  return Math.max(2, Math.floor((innerWidth - gutter * 2 - 44 + 22) / (cw + 22)));
+}
+const gcols = (key: string, n: number) => Math.max(1, Math.min(n, (key === '_loose' ? looseCols : stacks[key]?.cols) || Math.min(Math.ceil(n / 2), fitCols())));
+function renderGrid() {
+  tools.innerHTML = `<button class="btn" id="gprev">← Previous stacks</button><button class="btn" id="gnext">Next stacks →</button><span class="help">Newest stack first · drag a stack's right edge to reshape · click a name to rename</span>`;
+  const recent = (items: Sheet[]) => Math.max(...items.map((s) => s.at));
+  const groups = [...Object.entries(stacks).map(([k, st]) => ({ key: k, name: st.name, items: st.order.map(byId).filter(hit) })), { key: '_loose', name: 'Loose sheets', items: byRecent().filter((s) => !s.st && hit(s)) }]
+    .filter((g) => g.items.length).sort((a, b) => recent(b.items) - recent(a.items));
+  if (cfg.pinned !== 'hide') {
+    const p = [...ES.filter((s) => isEss(s) && hit(s)), ...ES.filter((s) => !isEss(s) && hit(s))];
+    if (p.length) groups.push({ key: '_pinned', name: 'Pinned tabs', items: p });
+  }
+  const sx = $('#hs')?.scrollLeft || 0;
+  view.innerHTML = `<div class="hs" id="hs">${groups.map((g) => {
+    const n = g.items.length, fixed = g.key === '_pinned' || g.key === '_ess', c = fixed ? Math.min(n, fitCols()) : gcols(g.key, n);
+    return `<section class="grp ${fixed ? 'essgrp' : ''}" data-g="${esc(g.key)}"><div class="ghead">${fixed ? `<h2>${g.name}</h2>` : g.key === '_loose' ? '<h2>Loose sheets</h2>' : `<input class="gname" data-rn="${esc(g.key)}" value="${esc(g.name)}" maxlength="40" aria-label="Stack name">`}<small class="shape">${n} sheets · ${c} × ${Math.ceil(n / c)}</small>${!fixed && g.key !== '_loose' ? `<button class="pmat ${g.key === matStack ? 'on' : ''}" data-takemat="${esc(g.key)}" data-tip="${g.key === matStack ? 'Let go of the focus mat' : 'Give this stack the whole focus mat'}" aria-label="${g.key === matStack ? 'Let go of the focus mat' : `Give ${esc(g.name)} the whole focus mat`}">${(g.key === matStack) ? IC.onmat : IC.mat}</button>` : ''}</div><div class="gbody"><div class="gr" style="grid-template-columns:repeat(${c},var(--cw))">${g.items.map((s) => sheet(s)).join('')}</div></div>${fixed ? '' : `<div class="rs" data-rs="${esc(g.key)}" title="Drag to change how many columns this stack uses"></div>`}</section>`;
+  }).join('') || `<p class="nores">No sheets match "${esc(q)}".</p>`}</div>`;
+  const hs = $('#hs'); hs.scrollLeft = sx;
+  const step = (d: number) => hs.scrollBy({ left: d * hs.clientWidth * 0.7, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  $('#gprev').onclick = () => step(-1); $('#gnext').onclick = () => step(1);
+  hs.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    const b = (e.target as HTMLElement).closest<HTMLElement>('.gbody');
+    if (b && (e.deltaY > 0 ? b.scrollTop + b.clientHeight < b.scrollHeight - 1 : b.scrollTop > 0)) return;
+    hs.scrollLeft += e.deltaY; e.preventDefault();
+  }, { passive: false });
+  hs.addEventListener('pointerdown', (e) => {
+    const h = (e.target as HTMLElement).closest<HTMLElement>('.rs'); if (!h) return; e.preventDefault();
+    const key = h.dataset.rs!, grp = h.closest<HTMLElement>('.grp')!, body = grp.querySelector<HTMLElement>('.gbody')!, gr = grp.querySelector<HTMLElement>('.gr')!, shape = grp.querySelector<HTMLElement>('.shape')!, n = gr.children.length;
+    if (!gr.children.length) return;
+    const colW = (gr.children[0] as HTMLElement).offsetWidth + 22, c0 = gcols(key, n), x0 = e.clientX, w0 = body.getBoundingClientRect().width;
+    let c = c0;
+    const fit = (c: number) => c * colW - 22 + 14;
+    grp.classList.add('sizing'); body.classList.remove('snap'); body.style.width = w0 + 'px'; h.setPointerCapture(e.pointerId);
+    h.onpointermove = (ev) => {
+      const w = Math.max(fit(1), Math.min(fit(n) + colW * 0.4, w0 + ev.clientX - x0)); body.style.width = w + 'px';
+      const nc = Math.max(1, Math.min(n, Math.floor((w - 14 + 22 + colW * 0.35) / colW))); if (nc === c) return; c = nc;
+      flip(gr, () => { gr.style.gridTemplateColumns = `repeat(${c},var(--cw))`; }); shape.textContent = `${n} sheets · ${c} × ${Math.ceil(n / c)}`;
+    };
+    h.onpointerup = () => {
+      h.onpointermove = h.onpointerup = null; grp.classList.remove('sizing'); body.classList.add('snap'); body.style.width = fit(c) + 'px';
+      setTimeout(() => { body.classList.remove('snap'); body.style.width = ''; }, 230);
+      if (key === '_loose') looseCols = c; else if (stacks[key]) stacks[key].cols = c;
+      save();
+    };
+  });
+}
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+function flip(box: HTMLElement, change: () => void) {
+  const els = [...box.children], first = els.map((e) => e.getBoundingClientRect()); change(); if (calm.matches) return;
+  els.forEach((e, i) => { const l = e.getBoundingClientRect(), dx = first[i].left - l.left, dy = first[i].top - l.top; if (dx || dy) e.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' }); });
+}
+view.addEventListener('change', (e) => { const k = (e.target as HTMLElement).dataset.rn!; if (k) rename(k, (e.target as HTMLInputElement).value); });
+view.addEventListener('keydown', (e) => { if ((e.target as HTMLElement).dataset.rn! && e.key === 'Enter') (e.target as HTMLElement).blur(); });
+
+function setMode(m: string) { if (m === 'desk' && mode !== 'desk') centered = false; mode = m; render(); }
+document.querySelectorAll<HTMLElement>('.modes button').forEach((b) => (b.onclick = () => setMode(b.dataset.m!)));
+
+let tt: ReturnType<typeof setTimeout> | undefined;
+// Toasts with Undo stay 10 s; any toast waits while you hover it or focus its button.
+function toast(m: string, undo?: (() => void) | null) {
+  const t = $('#toast'), ms = undo ? 10000 : 3000;
+  t.innerHTML = `<span>${esc(m)}</span>${undo ? '<button id="undo">Undo</button>' : ''}`;
+  t.hidden = false; clearTimeout(tt);
+  const arm = () => { clearTimeout(tt); tt = setTimeout(() => (t.hidden = true), ms); };
+  t.onpointerenter = () => clearTimeout(tt);
+  t.onpointerleave = () => { if (!t.matches(':hover') && !t.contains(document.activeElement)) arm(); };
+  // There is no onfocusin property, so listen once on the shared toast element.
+  if (!t.dataset.wired) { t.dataset.wired = '1'; t.addEventListener('focusin', () => clearTimeout(tt)); t.addEventListener('focusout', (e) => t.onpointerleave?.call(t, e as PointerEvent)); }
+  arm();
+  if (undo) $('#undo').onclick = () => { undo(); t.hidden = true; };
+}
+// Clicking a sheet: go straight to the tab, or show a big preview first (setting).
+function open(id: number) { cfg.clickAction === 'preview' ? preview(id) : goTo(id); }
+async function goTo(id: number) {
+  const s = byId(id); if (!s) return;
+  closeFan(); closePreview();
+  try {
+    if (canHide) await api.tabs.show(s.id).catch(() => {}); // it may be tucked away by Peek
+    await api.tabs.update(s.id, { active: true });
+    await api.windows.update(s.win, { focused: true });
+  } catch { toast('That tab is gone.'); }
+}
+function preview(id: number) {
+  const s = byId(id); if (!s) return;
+  const pv = $('#pv');
+  pv.innerHTML = `<div class="pvbox">${sheet(s, 'tabindex="-1"')}<h2>${esc(s.t)}</h2><p>${esc(s.url)}</p><div class="pvrow"><button class="btn go" data-go="${s.id}">Go to tab</button><button class="btn" id="pvback">Back to desk</button></div></div>`;
+  pv.hidden = false;
+  pv.querySelector<HTMLElement>('[data-go]')!.onclick = () => goTo(s.id);
+  $('#pvback').onclick = closePreview;
+  pv.onclick = (e) => { if (e.target === pv) closePreview(); };
+}
+function closePreview() { $('#pv').hidden = true; }
+
+// ---------- settings ----------
+async function renderSettings() {
+  const bites = await allBites().catch(() => []);
+  const trailN = (await recentVisits().catch(() => [])).length;
+  const kb = Math.round(bites.reduce((n, b) => n + (b.blob?.size || 0), 0) / 1024);
+  const box = $('#settings'), keep = box.scrollTop;
+  const chk = (k: string, label: string, sub = '', dis = false) => `<label class="${dis ? 'off' : ''}"><input type="checkbox" data-k="${k}" ${cfgAny()[k] ? 'checked' : ''} ${dis ? 'disabled' : ''}><span>${label}${sub ? `<small>${sub}</small>` : ''}</span></label>`;
+  const rad = (k: string, v: string, label: string, sub = '', dis = false) => `<label class="${dis ? 'off' : ''}"><input type="radio" name="${k}" data-k="${k}" value="${v}" ${cfgAny()[k] === v ? 'checked' : ''} ${dis ? 'disabled' : ''}><span>${label}${sub ? `<small>${sub}</small>` : ''}</span></label>`;
+  // Two colors → a gradient, with a live swatch and a reset.
+  const grad = (a: string, b: string, label: string) => `<div class="gradrow"><span class="swatch" style="background:linear-gradient(135deg,${esc(cfgAny()[a])},${esc(cfgAny()[b])})"></span><span>${label}</span><input type="color" data-k="${a}" value="${esc(cfgAny()[a])}" aria-label="${label}, first color"><input type="color" data-k="${b}" value="${esc(cfgAny()[b])}" aria-label="${label}, second color"><button class="btn sm" data-reset="${a},${b}">Reset</button></div>`;
+  const field = (k: string, label: string, hint: string, attrs = '') => `<label class="field"><span>${label}</span><input type="text" data-k="${k}" value="${esc(cfgAny()[k])}" spellcheck="false" autocomplete="off" ${attrs}><small>${hint}</small></label>`;
+  const aiFields = cfg.aiOn ? `
+    ${field('aiEndpoint', 'Model server', 'The address of your Ollama server, for example ai.example.com or localhost:11434.')}
+    ${field('aiKeyId', 'Access key ID', 'Only for a server behind Cloudflare Access. Leave empty for localhost.')}
+    <label class="field"><span>Access key secret</span><input type="password" data-k="aiKeySecret" value="${esc(cfg.aiKeySecret)}" spellcheck="false" autocomplete="off"><small>Stored only in this browser.</small></label>
+    <button class="btn" id="aitest">Test connection</button>
+    <p class="stat" id="airesult" role="status"></p>
+    <h4>Find new pages</h4>
+    ${chk('aiSearch', 'Find new pages on the web for my focus', 'The model writes a few search queries from the sheets on your focus mat and sends them to your search server. New tabs then show pages you haven\'t seen yet.')}
+    ${chk('aiHistory', 'Also suggest from my browsing history', 'Asks the browser for history access when you turn it on, and gives it back when you turn it off.')}` : '';
+  box.innerHTML = `<h2>Settings <button class="btn" id="setclose">Done</button></h2>
+    <details class="fold" data-fold="look" ${folds.look ? 'open' : ''}><summary>Appearance</summary>
+    <section class="sg">
+    ${grad('deskC1', 'deskC2', 'Desk color')}
+    ${grad('matC1', 'matC2', 'Mat color')}
+    ${chk('messy', 'Messy desk', 'Loose sheets and stacks sit at slight angles, like real paper.')}
+    ${chk('showTitle', 'Show the title')}
+    ${chk('showHelp', 'Show tips next to the buttons')}
+    ${chk('showQuote', 'Show the quote on the desk')}
+    ${chk('showFooter', 'Show the legend at the bottom')}</section>
+    </details>
+    <details class="fold" data-fold="ai" ${folds.ai ? 'open' : ''}><summary>AI <span class="tag">Testing</span></summary>
+    <section class="sg">
+    ${chk('aiOn', 'Use AI features', 'Talks only to a model server you run yourself. Off = no network requests at all.' + (needsDataConsent ? ' Firefox will ask you to allow sending page content and browsing activity to it.' : '') + ' With it on, ✦ Focus gathers the sheets for what you\'re working on and new tabs suggest pages.')}
+    ${aiFields}</section>
+    ${cfg.aiOn ? `<section class="sg"><h3>Models and search server</h3>
+    ${field('aiChatModel', 'Chat model', 'The Ollama model that writes names and queries.')}
+    ${field('aiEmbedModel', 'Embedding model', 'The Ollama model that compares pages.')}
+    ${field('aiSearchUrl', 'Search server', 'SearXNG or compatible. Empty = your model server + /search.', 'placeholder="empty = model server + /search"')}</section>` : ''}
+    </details>
+    <section class="sg"><h3>Desk</h3>
+    ${rad('clickAction', 'open', 'Clicking a sheet goes straight to the tab')}
+    ${rad('clickAction', 'preview', 'Clicking a sheet peeks first', 'Shows it big with a "Go to tab" button. Every sheet also has a peek (eye) button for this.')}
+    ${chk('deskPan', 'Spread-out desk', 'Move around the desk in every direction: scroll, Shift + scroll, or drag an empty spot. It opens in the top middle and grows as it fills up.')}
+    ${chk('earlier', 'Put sheets from before today in an "Earlier" stack', 'Sheets you haven\'t touched for a day go into one stack. Pull one out and it stays out.')}</section>
+
+    <section class="sg"><h3>Focus mat</h3>
+    ${rad('matSide', 'bottom', 'Along the bottom of the screen')}
+    ${rad('matSide', 'left', 'Along the left side')}
+    <label class="field"><span>Sheets on the mat</span><input type="number" min="3" max="30" data-k="matSize" value="${cfg.matSize}" aria-describedby="sizehint"><small id="sizehint">Pick 3 to 30.</small></label>
+    ${canHide ? `<p class="stat">Where the other tabs go:</p>
+    ${rad('tabBarHow', 'auto', 'Pick for me', 'Zen gets a folder, Firefox hides them.')}
+    ${rad('tabBarHow', 'folder', 'Into a collapsed "Desk" folder', 'Zen\'s sidebar shows hidden tabs anyway, so this is the way to clear it there.')}
+    ${rad('tabBarHow', 'hide', 'Hidden from the tab bar', 'Works in Firefox. Zen may still show them.')}` : ''}
+    ${chk('matOnlyTabs', 'Tab bar shows only the sheets on my focus mat', canHide ? 'Everything else stays open on the desk. Pinned tabs always stay.' : 'Needs Firefox or Zen. Chrome and Safari don\'t let extensions hide tabs.', !canHide)}
+    ${chk('matFull', 'Keep the mat full', 'When a sheet leaves the mat, your next most recent tab takes its place. Not while a stack has the mat.')}</section>
+
+    <section class="sg"><h3>Pinned tabs</h3>
+    ${rad('pinned', 'line', 'Fold them into one line', 'Click the line to open them.')}
+    ${rad('pinned', 'box', 'Show them in a box', 'Zen doesn\'t tell extensions which pinned tabs are Essentials, so press the star on a sheet once and it remembers the site. Starred ones come first.')}
+    ${rad('pinned', 'hide', 'Hide them from the desk and grid')}</section>
+
+    <section class="sg"><h3>Your trail</h3>
+    ${chk('trail', 'Keep a trail of the pages I read', 'Pages you read for 20 seconds or more, only on this computer (the last ' + (2000).toLocaleString() + '). A new tab shows your trail and the pages worth picking back up. Turning it off deletes it.')}
+    <p class="stat">${trailN} pages so far.</p>
+    <button class="btn" id="cleartrail">Clear my trail</button></section>
+
+
+    <details class="fold" data-fold="more" ${folds.more ? 'open' : ''}><summary>Shortcuts and memory</summary>
+    <section class="sg"><h3>Shortcuts</h3>
+    <div id="keys"></div>
+    <p class="stat">On the desk: arrows move between sheets, Enter opens, Space peeks, M puts a sheet on the mat, Delete closes, / searches. Give a stack the whole mat with its mat button, or Shift + drag it onto the mat.</p></section>
+    <section class="sg"><h3>Memory</h3>
+    <p class="stat">Saves only the top of each page, about 10–20 KB per tab. ${bites.length} pictures saved · ${kb.toLocaleString()} KB</p>
+    <button class="btn" id="clearpics">Clear saved pictures</button></section>
+    </details>`;
+  box.scrollTop = keep;
+  $('#setclose').onclick = toggleSettings;
+  box.querySelectorAll<HTMLElement>('.fold').forEach((d) => (d.ontoggle = () => (folds[d.dataset.fold!] = (d as HTMLDetailsElement).open)));
+  renderKeys();
+  if ($('#aitest')) $('#aitest').onclick = async () => {
+    const out = $('#airesult');
+    out.textContent = 'Testing…';
+    await saveSettings(api, cfg); // a field edited just before the click must be saved before ai.js reads it
+    try { const r = await testConnection(); out.textContent = (r.ok ? '✓ ' : '✗ ') + r.msg; }
+    catch (e) { showError(out, e, [{ label: 'Try again', run: () => $('#aitest').click() }]); }
+  };
+  $('#cleartrail').onclick = async () => { await clearVisits(); await api.storage.local.remove('mapCache'); toast('Cleared your trail.'); renderSettings(); };
+  $('#clearpics').onclick = async () => { await clearBites(); toast('Cleared saved pictures. They come back as you visit tabs.'); sync(false); renderSettings(); };
+  box.querySelectorAll<HTMLElement>('[data-reset]').forEach((b) => (b.onclick = () => { b.dataset.reset!.split(',').forEach((k) => (cfgAny()[k] = (DEFAULTS as any)[k])); saveSettings(api, cfg); applyLook(); renderSettings(); }));
+  // Live preview while picking. Update the swatch in place: rebuilding the panel would swap out
+  // the input the open color picker is attached to, and later picks would go nowhere.
+  const paint = (row: HTMLElement) => { const [a, b] = row.querySelectorAll<HTMLInputElement>('input[type=color]'); row.querySelector<HTMLElement>('.swatch')!.style.background = `linear-gradient(135deg,${a.value},${b.value})`; };
+  box.oninput = (e) => { if ((e.target as HTMLInputElement).type === 'color') { cfgAny()[(e.target as HTMLElement).dataset.k!] = (e.target as HTMLInputElement).value; applyLook(); paint((e.target as HTMLElement).closest<HTMLElement>('.gradrow')!); } };
+  box.onchange = (e) => {
+    const k = (e.target as HTMLElement).dataset.k!; if (!k) return;
+    if (k === 'aiHistory') { // the permission prompt has to come straight from your click
+      const want = (e.target as HTMLInputElement).checked;
+      (want ? api.permissions.request({ permissions: ['history'] }) : api.permissions.remove({ permissions: ['history'] }))
+        .then((ok) => { cfg.aiHistory = want && ok; saveSettings(api, cfg); if (want && !ok) renderSettings(); })
+        .catch(() => { cfg.aiHistory = false; saveSettings(api, cfg); renderSettings(); });
+      return;
+    }
+    if (k === 'aiSearch' && needsDataConsent) { // Firefox: ask to send search terms, straight from your click
+      const want = (e.target as HTMLInputElement).checked;
+      (want ? api.permissions.request({ data_collection: SEARCH_DATA }) : api.permissions.remove({ data_collection: SEARCH_DATA }).then(() => false))
+        .catch(() => false)
+        .then((ok) => { cfg.aiSearch = want && ok; saveSettings(api, cfg); renderSettings(); });
+      return;
+    }
+    if (k === 'aiOn' && needsDataConsent) { // Firefox: ask to send page data, straight from your click
+      const want = (e.target as HTMLInputElement).checked;
+      (want ? api.permissions.request({ data_collection: AI_DATA }) : api.permissions.remove({ data_collection: AI_DATA }).then(() => false))
+        .catch(() => false)
+        .then((ok) => { cfg.aiOn = want && ok; saveSettings(api, cfg); render(); renderSettings(); });
+      return;
+    }
+    if (k === 'matSize') { // say what's wrong instead of quietly changing the number
+      const n = +(e.target as HTMLInputElement).value, ok = Number.isInteger(n) && n >= 3 && n <= 30, h = $('#sizehint');
+      (e.target as HTMLElement).setAttribute('aria-invalid', String(!ok)); h.textContent = ok ? 'Pick 3 to 30.' : `${(e.target as HTMLInputElement).value || 'That'} won't fit. Pick 3 to 30.`; h.classList.toggle('err', !ok);
+      if (!ok) return;
+    }
+    cfgAny()[k] = (e.target as HTMLInputElement).type === 'checkbox' ? (e.target as HTMLInputElement).checked : (e.target as HTMLInputElement).type === 'number' ? +(e.target as HTMLInputElement).value : (e.target as HTMLInputElement).value.trim();
+    saveSettings(api, cfg); applyLook(); render();
+    if (k === 'earlier') sync(false);
+    if (k === 'aiOn') renderSettings(); // un-grey the AI-only switches
+  };
+}
+// ---------- your own shortcuts ----------
+// Firefox lets extensions change their shortcuts (commands.update). Chrome doesn't: link to its page.
+const SHORT: Record<string, string> = { 'open-desk': 'Open the desk', focus: 'Set your focus', 'sleep-mat': 'Sleep the focus mat', 'sleep-tab': 'Sleep this tab and jump to the next' };
+const isMac = /Mac/.test(navigator.platform);
+function keyCombo(e: KeyboardEvent): { combo?: string; err?: string } | null {
+  const mods = [];
+  if (e.ctrlKey) mods.push(isMac ? 'MacCtrl' : 'Ctrl');
+  if (e.metaKey) mods.push('Command');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey) mods.push('Shift');
+  let k = e.code.startsWith('Key') ? e.code.slice(3) : e.code.startsWith('Digit') ? e.code.slice(5)
+    : /^F\d{1,2}$/.test(e.code) ? e.code : ({ Comma: 'Comma', Period: 'Period', Space: 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', Insert: 'Insert', Delete: 'Delete' } as Record<string, string>)[e.code];
+  if (!k) return null;
+  if (!mods.some((m) => m !== 'Shift') && !/^F\d/.test(k)) return { err: 'Hold Ctrl, Alt or ⌘ too.' };
+  return { combo: [...mods, k].join('+') };
+}
+const pretty = (c?: string) => !c ? 'Not set' : isMac ? c.replace('Command', '⌘').replace('MacCtrl', '⌃').replace('Alt', '⌥').replace('Shift', '⇧').replaceAll('+', ' ') : c.replaceAll('+', ' + ');
+async function renderKeys() {
+  const box = $('#keys'); if (!box) return;
+  const cmds = await api.commands?.getAll?.().catch(() => []) || [];
+  const canSet = typeof api.commands?.update === 'function';
+  box.innerHTML = cmds.filter((c) => SHORT[c.name!]).map((c) => `<div class="keyrow"><span>${SHORT[c.name!]}</span>
+    <button class="btn sm keybtn" data-cmd="${c.name}" ${canSet ? '' : 'disabled'} aria-label="${SHORT[c.name!]}: ${esc(pretty(c.shortcut))}. ${canSet ? 'Press to change' : ''}">${esc(pretty(c.shortcut))}</button>
+    ${canSet ? `<button class="btn sm" data-keyreset="${c.name}">Reset</button>` : ''}</div>`).join('')
+    + (canSet ? '<p class="stat" id="keyhint" role="status">Press a shortcut button, then the keys you want. Escape cancels.</p>' : '<p class="stat">Change these at chrome://extensions/shortcuts.</p>');
+  box.onclick = async (e) => {
+    const rs = (e.target as HTMLElement).closest<HTMLElement>('[data-keyreset]');
+    if (rs) { await api.commands.reset(rs.dataset.keyreset!).catch(() => {}); renderKeys(); return; }
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-cmd]'); if (!b) return;
+    b.textContent = 'Press keys…'; b.classList.add('rec');
+    const hint = $('#keyhint');
+    const rec = async (ev: KeyboardEvent) => {
+      if (['Shift', 'Control', 'Alt', 'Meta'].includes(ev.key)) return;
+      ev.preventDefault(); ev.stopPropagation();
+      if (ev.key === 'Escape') { done(); renderKeys(); return; }
+      const k = keyCombo(ev);
+      if (!k) { hint.textContent = 'That key can\'t be used. Try a letter, number or F-key.'; return; }
+      if (k.err) { hint.textContent = k.err; return; }
+      done();
+      try { await api.commands.update({ name: b.dataset.cmd!, shortcut: k.combo }); renderKeys(); }
+      catch (err) { renderKeys(); setTimeout(() => ($('#keyhint').textContent = `The browser didn't take ${pretty(k.combo)}. It may be in use already.`), 0); }
+    };
+    const done = () => removeEventListener('keydown', rec, true);
+    addEventListener('keydown', rec, true);
+  };
+}
+
+function toggleSettings() {
+  const box = $('#settings'), open = box.hidden;
+  box.hidden = !open; $('#gear').setAttribute('aria-expanded', String(open));
+  if (open) renderSettings();
+}
+$('#gear').onclick = toggleSettings;
+// A click anywhere outside the open settings closes them (and does nothing else).
+document.addEventListener('pointerdown', (e) => {
+  const box = $('#settings');
+  if (box.hidden || box.contains(e.target as Node) || (e.target as HTMLElement).closest<HTMLElement>('#gear')) return;
+  e.preventDefault(); e.stopPropagation(); toggleSettings();
+  const eat = (c: Event) => { c.stopPropagation(); c.preventDefault(); };
+  addEventListener('click', eat, { capture: true, once: true });
+  setTimeout(() => removeEventListener('click', eat, true), 500); // in case no click follows
+}, true);
+
+// close / mute / sleep — wherever a sheet shows
+document.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!b) return;
+  e.stopPropagation(); e.preventDefault();
+  const s = byId(b.dataset.id!); if (!s) return;
+  if (b.dataset.act! === 'mat') { if (onMat(s)) { matSend({ type: 'mat-remove', id: s.id }); toast(`Took "${s.t}" off the focus mat.`); } else matAdd([s.id]); return; }
+  if (b.dataset.act! === 'peek') { preview(s.id); return; }
+  if (b.dataset.act! === 'stackto') { stackMenu(s, b); return; }
+  if (b.dataset.act! === 'mute') { api.tabs.update(s.id, { muted: !s.muted }); toast(`${s.muted ? 'Unmuted' : 'Muted'} "${s.t}".`); return; }
+  if (b.dataset.act! === 'sleep') { matSend({ type: 'sleep-tab', id: s.id }); toast(onMat(s) ? `"${s.t}" is asleep and back on the desk. The next tab took its place on the mat.` : `"${s.t}" is asleep and uses almost no memory now.`); return; }
+  if (b.dataset.act! === 'ess') { const was = isEss(s); essSites = was ? essSites.filter((d) => d !== s.d) : [...essSites, s.d]; api.storage.local.set({ essSites }); render(); toast(`${was ? 'Unmarked' : 'Marked'} ${s.d} as an Essential.`); return; }
+  const { url, win } = s;
+  api.tabs.remove(s.id);
+  toast(`Closed "${s.t}".`, url ? () => api.tabs.create({ url, windowId: win, active: false }) : null);
+}, true);
+
+// stack view
+function openFan(k: string) { fanK = k; $('#fan').hidden = false; renderFan(true); }
+function renderFan(first = false) {
+  const st = stacks[fanK!]; if (!st) { closeFan(); return; }
+  const f = $('#fan'), sx = first ? 0 : $('#strip')?.scrollLeft || 0, items = st.order.map(byId);
+  f.innerHTML = `<div class="fanhead"><input class="fname" id="fname" value="${esc(st.name)}" maxlength="40" aria-label="Stack name"><small>${items.length} sheets · drag, the ← → buttons, or <kbd>Alt</kbd>+arrows to reorder · click a sheet to go to it</small></div><div class="strip" id="strip">${items.map((s, i) => `<div class="fitem" draggable="true" data-id="${s.id}">${sheet(s)}<div class="frow"><span>${i === 0 ? 'Top' : i + 1}</span><button class="btn sm" data-mv="-1" data-id="${s.id}" aria-label="Move ${esc(s.t)} left" ${i === 0 ? 'disabled' : ''}>←</button><button class="btn sm" data-mv="1" data-id="${s.id}" aria-label="Move ${esc(s.t)} right" ${i === items.length - 1 ? 'disabled' : ''}>→</button><button class="btn" data-pull="${s.id}">Pull out of stack</button></div></div>`).join('')}</div><div class="fanbar"><button class="btn" id="prev">← Previous</button><button class="btn" id="next">Next →</button><button class="btn" id="fanmat" style="margin-left:auto">${fanK === matStack ? 'Let go of the focus mat' : 'Give this stack the focus mat'}</button><button class="btn" id="close">Done</button></div>`;
+  const strip = $('#strip'), step = (d: number) => strip.scrollBy({ left: d * strip.clientWidth * 0.6, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  strip.scrollLeft = sx;
+  $('#prev').onclick = () => step(-1); $('#next').onclick = () => step(1); $('#close').onclick = closeFan;
+  $('#fanmat').onclick = () => takeMat(fanK === matStack ? null : fanK);
+  const fn = $<HTMLInputElement>('#fname'); fn.onchange = () => { rename(fanK!, fn.value); render(); }; fn.onkeydown = (e) => { if (e.key === 'Enter') fn.blur(); };
+  f.onclick = (e) => {
+    const mv = (e.target as HTMLElement).closest<HTMLElement>('[data-mv]');
+    if (mv) { // move a sheet left or right without dragging
+      const id = +mv.dataset.id!, o = st.order, i = o.indexOf(id), j = i + +mv.dataset.mv!;
+      if (j >= 0 && j < o.length) { [o[i], o[j]] = [o[j], o[i]]; save(); render(); renderFan(); $(`#strip [data-mv="${mv.dataset.mv!}"][data-id="${id}"]:not([disabled])`)?.focus(); }
+      return;
+    }
+    const p = (e.target as HTMLElement).closest<HTMLElement>('[data-pull]');
+    if (p) { const s = byId(p.dataset.pull!); pullFromStack(s); s.x = (st.x ?? 0) + 210 + rnd() * 40; s.y = (st.y ?? 0) + 30 + rnd() * 40; s.r = (rnd() - 0.5) * 6; cleanStacks(); save(); render(); renderFan(); return; }
+    const sh = (e.target as HTMLElement).closest<HTMLElement>('.sheet'); if (sh) open(+sh.dataset.id!);
+  };
+  let dragId: number | null = null;
+  const clear = () => strip.querySelectorAll<HTMLElement>('.before,.after').forEach((x) => x.classList.remove('before', 'after'));
+  strip.ondragstart = (e) => { const it = (e.target as HTMLElement).closest<HTMLElement>('.fitem'); if (!it) return; dragId = +it.dataset.id!; e.dataTransfer!.effectAllowed = 'move'; e.dataTransfer!.setData('text/plain', String(dragId)); requestAnimationFrame(() => it.classList.add('lift')); };
+  strip.ondragover = (e) => { const it = (e.target as HTMLElement).closest<HTMLElement>('.fitem'); if (!it || dragId == null || +it.dataset.id! === dragId) return; e.preventDefault(); const r = it.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2; clear(); it.classList.add(after ? 'after' : 'before'); };
+  strip.ondrop = (e) => { const it = (e.target as HTMLElement).closest<HTMLElement>('.fitem'); if (!it || dragId == null) return; e.preventDefault(); const after = it.classList.contains('after'), o = st.order.filter((id) => id !== dragId); o.splice(o.indexOf(+it.dataset.id!) + (after ? 1 : 0), 0, dragId); st.order = o; dragId = null; save(); render(); renderFan(); };
+  strip.ondragend = () => { dragId = null; clear(); strip.querySelectorAll<HTMLElement>('.lift').forEach((x) => x.classList.remove('lift')); };
+}
+function closeFan() { $('#fan').hidden = true; fanK = null; }
+document.addEventListener('keydown', (e) => {
+  if ((e.target as HTMLElement).matches('input') && !(e.key === 'Escape' && (e.target as HTMLElement).closest<HTMLElement>('[role=dialog]'))) return;
+  if (e.key === 'Escape' && !$('#pv').hidden) { closePreview(); return; }
+  if (e.key === 'Escape' && !$('#settings').hidden) { toggleSettings(); return; }
+  if (!$('#fan').hidden) { if (e.key === 'Escape') closeFan(); if (e.key === 'ArrowRight') $('#next').click(); if (e.key === 'ArrowLeft') $('#prev').click(); return; }
+  if (mode === 'grid' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) $(e.key === 'ArrowRight' ? '#gnext' : '#gprev').click();
+});
+// ---------- dialogs ----------
+// Settings, peek, focus and a fanned stack act as real dialogs: focus moves in when one opens,
+// Tab stays inside, and focus goes back to what opened it when it closes.
+const DIALOGS = ['settings', 'fan', 'focus', 'pv']; // last open one is on top
+const FOCUSABLE = 'button:not([disabled]),input:not([disabled]),select,textarea,a[href],[tabindex="0"]';
+const opener: Record<string, { el: Element | null; key: FocusKey | null }> = {};
+const openDialog = () => DIALOGS.map((id) => $('#' + id)).filter((d) => !d.hidden).pop();
+new MutationObserver((ms) => {
+  for (const m of ms) {
+    const d = m.target as HTMLElement, id = d.id;
+    if (!d.hidden && !opener[id]) {
+      const a = document.activeElement;
+      opener[id] = { el: a, key: focusKey() };
+      requestAnimationFrame(() => { if (!d.contains(document.activeElement)) (d.querySelector<HTMLElement>('[autofocus]')! || d.querySelector<HTMLElement>(FOCUSABLE))?.focus(); });
+    } else if (d.hidden && opener[id]) {
+      const o = opener[id]; delete opener[id];
+      if (o.el?.isConnected) (o.el as HTMLElement).focus({ preventScroll: true }); else if (o.key) refocus(o.key);
+    }
+  }
+}).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab') return;
+  const d = openDialog(); if (!d) return;
+  const f = [...d.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.offsetParent || x === document.activeElement);
+  if (!f.length) return;
+  const first = f[0], last = f[f.length - 1];
+  if (!d.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+
+// ---------- move to stack ----------
+function stackMenu(s: Sheet, btn: HTMLElement) {
+  $('#stackmenu')?.remove();
+  const keys = Object.keys(stacks).filter((k) => k !== s.st);
+  const m = document.createElement('div');
+  m.id = 'stackmenu'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', `Move ${s.t} to`);
+  if (!keys.length && !s.st) { toast('There are no stacks yet. Drop this sheet on another to start one.'); return; }
+  m.innerHTML = keys.map((k) => `<button role="menuitem" data-to="${esc(k)}">${esc(stacks[k].name)} <small>${stacks[k].order.length}</small></button>`).join('')
+    + `${s.st ? '<button role="menuitem" data-to="_out">Out of its stack</button>' : ''}`;
+  document.body.appendChild(m);
+  const r = btn.getBoundingClientRect();
+  m.style.left = Math.min(innerWidth - m.offsetWidth - 8, Math.max(8, r.right - m.offsetWidth)) + 'px';
+  m.style.top = (r.bottom + m.offsetHeight + 8 > innerHeight ? r.top - m.offsetHeight - 6 : r.bottom + 6) + 'px';
+  const items = [...m.querySelectorAll<HTMLElement>('button')]; items[0].focus();
+  const close = (back = true) => { m.remove(); removeEventListener('pointerdown', away, true); if (back) refocus({ id: String(s.id) }); };
+  const away = (e: Event) => { if (!m.contains(e.target as Node)) close(false); };
+  addEventListener('pointerdown', away, true);
+  m.onkeydown = (e) => {
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    if (e.key === 'Tab') close(false);
+  };
+  m.onclick = (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-to]'); if (!b) return;
+    const before = snap(), to = b.dataset.to!, from = s.st;
+    pullFromStack(s);
+    let msg: string;
+    if (to === '_out') { const st = from ? stacks[from] : undefined; s.x = (st?.x ?? 40) + 210; s.y = (st?.y ?? 40) + 30; msg = `Took "${s.t}" out of its stack.`; }
+    else { stacks[to].order.unshift(s.id); s.st = to; msg = `Moved "${s.t}" to "${stacks[to].name}".`; }
+    cleanStacks();
+    save(); close(false); render(); toast(msg, () => restore(before));
+  };
+}
+
+// ---------- keyboard ----------
+// Sheets and stacks take focus. Enter goes to a sheet or fans a stack out, M puts it on the mat,
+// P peeks, Delete closes, and the arrow keys move to the nearest sheet that way.
+function focusKey(): FocusKey | null {
+  const a = document.activeElement as HTMLElement | null;
+  if (!a || !(view.contains(a) || $('#mat').contains(a))) return null;
+  if (a.dataset.pile!) return { pile: a.dataset.pile! };
+  if (a.classList.contains('sheet')) return { id: a.dataset.id!, inMat: $('#mat').contains(a) };
+  return null;
+}
+function refocus(fo: FocusKey) {
+  const root = fo.inMat ? $('#mat') : view;
+  const el = fo.pile ? root.querySelector<HTMLElement>(`[data-pile="${CSS.escape(fo.pile)}"]`)! : root.querySelector<HTMLElement>(`.sheet[data-id="${fo.id}"][tabindex="0"]`)!;
+  el?.focus({ preventScroll: true });
+}
+function nearest(from: HTMLElement, key: string) {
+  const box = from.closest<HTMLElement>('#mat') || view;
+  const all = [...box.querySelectorAll<HTMLElement>('.pile[tabindex="0"],.sheet[tabindex="0"]')].filter((x) => x !== from && x.offsetParent);
+  const a = from.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  const dir = ({ ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] } as Record<string, number[]>)[key];
+  let best = null, bd = Infinity;
+  for (const c of all) {
+    const r = c.getBoundingClientRect(), dx = r.left + r.width / 2 - ax, dy = r.top + r.height / 2 - ay;
+    const along = dx * dir[0] + dy * dir[1], across = Math.abs(dx * dir[1] + dy * dir[0]);
+    if (along <= 4) continue;
+    const d = along + across * 2;
+    if (d < bd) { bd = d; best = c; }
+  }
+  return best;
+}
+document.addEventListener('keydown', (e) => {
+  const el = e.target as HTMLElement; if (!el.matches?.('.sheet[tabindex="0"],.pile[tabindex="0"]') || e.ctrlKey || e.metaKey) return;
+  if (el.closest<HTMLElement>('.fitem') && e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { // reorder inside a fanned stack
+    e.preventDefault(); e.stopPropagation();
+    const st = stacks[fanK!], id = +el.dataset.id!, i = st.order.indexOf(id), j = i + (e.key === 'ArrowRight' ? 1 : -1);
+    if (j < 0 || j >= st.order.length) return;
+    [st.order[i], st.order[j]] = [st.order[j], st.order[i]]; save(); render(); renderFan();
+    $(`#strip .sheet[data-id="${id}"]`)?.focus(); return;
+  }
+  if (e.key.startsWith('Arrow')) { const n = nearest(el, e.key); if (n) { e.preventDefault(); e.stopPropagation(); n.focus(); n.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } return; }
+  const k = e.key.toLowerCase(), pile = el.dataset.pile!;
+  const press = (act: string) => el.querySelector<HTMLElement>(`.sheet:last-of-type [data-act="${act}"],:scope>.acts [data-act="${act}"]`)?.click();
+  if (e.key === 'Enter' || (e.key === ' ' && pile)) { e.preventDefault(); if (pile) openFan(pile); else open(+el.dataset.id!); return; }
+  if (k === 'm') { e.preventDefault(); if (pile) takeMat(pile === matStack ? null : pile); else press('mat'); return; }
+  if (k === 's' && !pile) { e.preventDefault(); press('stackto'); return; }
+  if ((k === 'p' || e.key === ' ') && !pile) { e.preventDefault(); press('peek'); return; }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && !pile) { e.preventDefault(); const n = nearest(el, 'ArrowRight') || nearest(el, 'ArrowLeft'); press('close'); n?.focus(); return; }
+}, true);
+
+view.addEventListener('click', (e) => {
+  const tm = (e.target as HTMLElement).closest<HTMLElement>('[data-takemat]'); if (tm) { takeMat(tm.dataset.takemat! === matStack ? null : tm.dataset.takemat!); return; }
+  const l = (e.target as HTMLElement).closest<HTMLElement>('[data-lab]'); if (l) { startRename(l.dataset.lab!); return; }
+  const es = (e.target as HTMLElement).closest<HTMLElement>('.ess .sheet'); if (es) { open(+es.dataset.id!); return; }
+  if (mode !== 'grid' || (e.target as HTMLElement).closest<HTMLElement>('input,.rs')) return;
+  const sh = (e.target as HTMLElement).closest<HTMLElement>('.sheet'); if (sh) open(+sh.dataset.id!);
+});
+
+// Alt + scroll over a stack flips which sheet is on top. Plain scroll moves the desk.
+let acc = 0;
+view.addEventListener('wheel', (e) => {
+  if (mode !== 'desk' || !e.altKey) return;
+  const p = (e.target as HTMLElement).closest<HTMLElement>('.pile'); if (!p || (e.target as HTMLElement).closest<HTMLElement>('input')) return;
+  e.preventDefault();
+  acc += e.deltaY; if (Math.abs(acc) < 40) return;
+  const o = stacks[p.dataset.pile!].order;
+  if (acc > 0) o.push(o.shift()!); else o.unshift(o.pop()!);
+  acc = 0; save(); render();
+}, { passive: false });
+
+// dragging: plain drag grabs one sheet (top of a stack), Shift + drag grabs the stack
+view.addEventListener('pointerdown', (e) => {
+  if (mode !== 'desk' || e.button > 0 || (e.target as HTMLElement).closest<HTMLElement>('.acts,.lab,.pmat,input')) return;
+  const hit = (e.target as HTMLElement).closest<HTMLElement>('#desk>.sheet,#desk>.pile');
+  if (!hit) { // spread-out desk: drag an empty spot to move around
+    if (!cfg.deskPan || !(e.target as HTMLElement).closest<HTMLElement>('#desk,.deskwrap')) return;
+    const x0 = e.clientX, y0 = e.clientY, l0 = view.scrollLeft, t0 = view.scrollTop;
+    document.body.classList.add('panning');
+    const mv = (ev: PointerEvent) => { view.scrollLeft = l0 - (ev.clientX - x0); view.scrollTop = t0 - (ev.clientY - y0); };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); document.body.classList.remove('panning'); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up); e.preventDefault();
+    return;
+  }
+  const pile = hit.dataset.pile!, whole = !!(pile && e.shiftKey);
+  const el = pile && !whole ? hit.querySelector<HTMLElement>('.sheet:last-of-type')! : hit, r = el.getBoundingClientRect();
+  drag = { hit, el, pile, whole, id: pile && !whole ? stacks[pile].order[0] : +hit.dataset.id!, dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, moved: false };
+  $('#desk').setPointerCapture(e.pointerId); e.preventDefault();
+});
+view.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5) return;
+  const desk = $('#desk'), d = desk.getBoundingClientRect(), el = drag.el;
+  if (!drag.moved) { drag.moved = true; document.body.classList.add('drag'); if (drag.pile && !drag.whole) { desk.appendChild(el); el.style.transform = `rotate(${(rnd() - 0.5) * 6}deg)`; } el.classList.add('dragging'); }
+  el.style.left = e.clientX - drag.dx - d.left + 'px'; el.style.top = e.clientY - drag.dy - d.top + 'px';
+  if (cfg.deskPan) { // carrying a sheet to an edge moves the desk along
+    const v = view.getBoundingClientRect(), edge = 48, step = 14;
+    if (e.clientX > v.right - edge) view.scrollLeft += step; else if (e.clientX < v.left + edge) view.scrollLeft -= step;
+    if (e.clientY > v.bottom - edge) view.scrollTop += step; else if (e.clientY < v.top + edge) view.scrollTop -= step;
+  }
+  const overMat = overMatAt(e.clientX, e.clientY);
+  $('#mat').classList.toggle('drop', overMat);
+  const t = overMat ? null : dropTarget(e);
+  if (t !== drag.tgt) { // a sheet must rest over another for a moment before it will stack
+    document.querySelectorAll<HTMLElement>('.target').forEach((x) => x.classList.remove('target'));
+    clearTimeout(drag.armT); drag.tgt = t; drag.armed = null;
+    if (t) { const g = drag; g.armT = setTimeout(() => { if (drag === g && g.tgt === t) { g.armed = t; t.classList.add('target'); } }, STACK_DELAY); }
+  }
+});
+const STACK_DELAY = 400;
+// target = whatever the dragged sheet overlaps most (at least 25% of it), else whatever is under the pointer
+function dropTarget(e: PointerEvent, g: Drag = drag!) {
+  const ok = (t: HTMLElement | null) => t && t !== g.el && !(g.whole && t === g.hit), a = g.el.getBoundingClientRect();
+  let best = null, bestA = 0;
+  document.querySelectorAll<HTMLElement>('#desk>.sheet,#desk>.pile').forEach((c) => {
+    if (!ok(c)) return;
+    const r = c.getBoundingClientRect(), w = Math.min(a.right, r.right) - Math.max(a.left, r.left), h = Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top);
+    if (w > 0 && h > 0 && w * h > bestA) { bestA = w * h; best = c; }
+  });
+  if (bestA > a.width * a.height * 0.25) return best;
+  const u = document.elementFromPoint(e.clientX, e.clientY), t = u && u.closest<HTMLElement>('#desk>.sheet,#desk>.pile');
+  return ok(t) ? t : null;
+}
+view.addEventListener('pointerup', (e) => {
+  if (!drag) return;
+  const g = drag; drag = null; clearTimeout(g.armT);
+  document.body.classList.remove('drag'); $('#mat').classList.remove('drop');
+  if (!g.moved) { if (g.pile) openFan(g.pile); else open(g.id); if (needSync) { needSync = false; syncSoon(); } return; }
+  document.querySelectorAll<HTMLElement>('.target').forEach((t) => t.classList.remove('target'));
+  if (overMatAt(e.clientX, e.clientY)) { // dropped on the focus mat: put it (or the whole stack) on the mat, leave the desk as it was
+    $('#mat').classList.remove('drop');
+    if (g.whole) takeMat(g.pile!); else matAdd([g.id]);
+    render(); if (needSync) { needSync = false; syncSoon(); } return;
+  }
+  const t0 = dropTarget(e, g), t = t0 && t0 === g.armed ? t0 : null, x = parseFloat(g.el.style.left), y = parseFloat(g.el.style.top);
+  const before = t ? snap() : null, what = g.whole ? stacks[g.pile!]?.name : byId(g.id)?.t;
+  if (g.whole) {
+    const st = stacks[g.pile!];
+    if (t && t.dataset.pile! && t.dataset.pile! !== g.pile) { const to = stacks[t.dataset.pile!]; to.order = [...st.order, ...to.order]; st.order.forEach((id: number) => (byId(id).st = t.dataset.pile!)); delete stacks[g.pile!]; }
+    else if (t && !t.dataset.pile!) { const s = byId(t.dataset.id!); s.st = g.pile!; st.order.push(s.id); st.x = x; st.y = y; }
+    else { st.x = x; st.y = y; }
+  } else {
+    const s = byId(g.id); pullFromStack(s);
+    if (t && t.dataset.pile!) { s.st = t.dataset.pile!; stacks[s.st].order.unshift(s.id); }
+    else if (t) { const o = byId(t.dataset.id!), k = 's' + Date.now(); stacks[k] = { name: 'New stack', order: [s.id, o.id], x: o.x, y: o.y }; s.st = o.st = k; pendingRename = k; }
+    else { s.x = x; s.y = y; s.r = (rnd() - 0.5) * 6; }
+  }
+  cleanStacks(); save(); render();
+  if (before) { const to = t!.dataset.pile! && stacks[t!.dataset.pile!]?.name, label = (what || 'that').slice(0, 40); toast(to ? `Stacked "${label}" into "${to}".` : g.whole ? `Added a sheet to "${label}".` : `Made a new stack with "${label}".`, () => restore(before)); }
+  if (needSync) { needSync = false; syncSoon(); }
+});
+view.addEventListener('pointercancel', () => { if (drag) clearTimeout(drag.armT); drag = null; document.body.classList.remove('drag'); render(); });
+
+// keep in step with the browser
+for (const ev of ['onCreated', 'onRemoved', 'onActivated', 'onMoved', 'onAttached', 'onDetached']) (api.tabs as any)[ev]?.addListener(syncSoon);
+api.tabs.onUpdated.addListener((id, ch) => { if (ch.title || ch.status === 'complete' || 'audible' in ch || ch.mutedInfo || 'discarded' in ch || ch.favIconUrl) syncSoon(); });
+api.runtime.onMessage.addListener((m) => { if (m?.type === 'bite') syncSoon(); if (m?.type === 'open-focus') askFocus(); });
+
+api.storage.onChanged?.addListener((ch) => {
+  if (ch.settings) { cfg = withDefaults(ch.settings.newValue); applyLook(); }
+  if (ch.essSites) { essSites = ch.essSites.newValue || []; render(); }
+  if (ch.matStack) { matStack = ch.matStack.newValue || null; render(); if (!$('#fan').hidden) renderFan(); }
+  if (ch.mat && !drag) { matIds = ch.mat.newValue || []; render(); if (!$('#fan').hidden) renderFan(); }
+});
+
+// ---------- focus mat ----------
+const matSend = (msg: object) => api.runtime.sendMessage(msg).catch(() => {});
+const overMatAt = (x: number, y: number) => { const r = $('#mat').getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+// Put sheets on the mat. While a stack owns the mat, they join that stack instead.
+function matAdd(ids: number[]) {
+  const st = matStack && stacks[matStack];
+  if (!st) { matSend({ type: 'mat-add', ids }); toast(ids.length > 1 ? `Put ${Math.min(ids.length, cfg.matSize)} sheets on the focus mat.` : `Put "${byId(ids[0])?.t}" on the focus mat.`); return; }
+  ids.map(byId).filter(Boolean).forEach((s) => { if (s.st === matStack) return; pullFromStack(s); s.st = matStack; st.order.push(s.id); });
+  cleanStacks(); save(); render();
+  toast(ids.length > 1 ? `Added ${ids.length} sheets to "${st.name}" on your mat.` : `Added "${byId(ids[0])?.t}" to "${st.name}" on your mat.`);
+}
+// A stack takes the whole mat (key) or lets go (null).
+async function takeMat(key: string | null) {
+  await saveNow(); // the background reads the stack from storage
+  matSend({ type: 'mat-stack', key });
+  toast(key ? `"${stacks[key]?.name}" has the focus mat now. Only its sheets show until you let go.` : 'Let go of the focus mat. Your recent tabs are back on it.');
+}
+function renderMat() {
+  const box = $('#mat'), items = matIds.map(byId).filter(Boolean), own = matStack && stacks[matStack];
+  const count = own ? `${items.length}` : `${items.length}/${cfg.matSize}`;
+  box.innerHTML = `<button class="mathandle" id="mathandle" aria-expanded="${box.classList.contains('open')}"><b>${own ? esc(own.name) : 'Focus mat'}</b><span>${count}</span></button>
+    <div class="matpanel"><div class="mathead"><h2>${own ? esc(own.name) : 'Focus mat'} <small>${own ? `${items.length} sheets` : `${items.length} of ${cfg.matSize}`}</small></h2><button class="btn" id="matsleep" ${items.length ? '' : 'disabled'} title="Alt+Shift+S">Sleep all</button></div>
+    ${own ? `<p class="mathelp">Only this stack is on your mat. Closed tabs aren't replaced, and sheets you add here join the stack.</p><button class="btn" id="matletgo">Let go of the mat</button>` : ''}
+    <p class="mathelp">${canHide && cfg.matOnlyTabs ? 'These are the tabs in your tab bar.' : 'Your working set.'} Drag a sheet here or press its mat button. ${own ? '' : 'Shift + drag a stack here to give it the whole mat. '}Drag one out to take it off.</p>
+    <div class="matlist">${items.map((s) => `<div class="matitem" data-mid="${s.id}">${sheet(s)}</div>`).join('') || '<p class="mathelp">Empty. Drop sheets here.</p>'}</div></div>`;
+  $('#mathandle').onclick = () => { cfg.matOpen = box.classList.toggle('open'); saveSettings(api, cfg); renderMat(); };
+  $('#matletgo')?.addEventListener('click', () => takeMat(null));
+  $('#matsleep').onclick = () => { matSend({ type: 'mat-sleep' }); toast('Put the focus mat to sleep. Those tabs went back to the desk and the next ones took their place.'); };
+}
+// drag a sheet off the mat to take it off
+$('#mat').addEventListener('pointerdown', (e) => {
+  const it = (e.target as HTMLElement).closest<HTMLElement>('.matitem'); if (!it || (e.target as HTMLElement).closest<HTMLElement>('.acts') || e.button > 0) return;
+  const id = +it.dataset.mid!, r = it.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top, x0 = e.clientX, y0 = e.clientY;
+  let ghost: HTMLElement | null = null;
+  const move = (ev: PointerEvent) => {
+    if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+    if (!ghost) { ghost = it.cloneNode(true) as HTMLElement; ghost.className = 'matghost'; document.body.appendChild(ghost); it.style.opacity = '.3'; }
+    ghost.style.left = ev.clientX - dx + 'px'; ghost.style.top = ev.clientY - dy + 'px';
+  };
+  const up = (ev: PointerEvent) => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+    if (!ghost) { open(id); return; }
+    ghost.remove(); it.style.opacity = '';
+    if (!overMatAt(ev.clientX, ev.clientY)) { matSend({ type: 'mat-remove', id }); toast(`Took "${byId(id)?.t}" off the focus mat.`); }
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); e.preventDefault();
+});
+
+// ---------- focus prompt (AI, build step 1) ----------
+// "What's your focus today?" → the model proposes a stack → you tick sheets in or out →
+// it becomes a stack on the desk and its top sheets go on the focus mat.
+let focusRun = 0, lastFocus = '';
+api.storage.local.get('focus').then((r) => (lastFocus = r?.focus?.text || '')).catch(() => {});
+function openFocus() {
+  const f = $('#focus'); f.hidden = false;
+  f.innerHTML = `<div class="fbox"><h2>What's your focus today?</h2><p class="fsub">I'll gather the sheets that go with it into one stack.</p>
+    <form id="fform"><input id="fq" class="fin" type="text" maxlength="200" placeholder="e.g. planning my trip" autocomplete="off" aria-label="Your focus">
+    <div class="frow"><button class="btn go" type="submit">Find my sheets</button><button class="btn" type="button" data-fclose>Cancel</button></div></form></div>`;
+  const i = $<HTMLInputElement>('#fq'); i.value = lastFocus; i.focus(); i.select();
+  $('#fform').onsubmit = (e) => { e.preventDefault(); const v = i.value.trim(); if (v) runFocus(v); };
+}
+// From the toolbar icon's menu or Alt+Shift+F.
+function askFocus() {
+  if (!cfg.aiOn) { toast('Turn on AI in Settings (gear, top right) to use Focus.'); return; }
+  closeFan(); openFocus();
+}
+function closeFocus() { focusRun++; $('#focus').hidden = true; }
+$('#focus').addEventListener('click', (e) => { if ((e.target as HTMLElement).id === 'focus' || (e.target as HTMLElement).closest<HTMLElement>('[data-fclose]')) closeFocus(); });
+$('#focus').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFocus(); });
+
+type Redo = { yes?: number[]; no?: number[]; hint?: string };
+async function runFocus(focus: string, redo: Redo = {}) {
+  const run = ++focusRun, f = $('#focus');
+  const status = (m: string, err?: boolean) => {
+    if (run !== focusRun) return;
+    f.innerHTML = `<div class="fbox"><h2>${esc(focus)}</h2><p class="fsub ${err ? 'ferr' : ''}">${esc(m)}</p><div class="frow">${err ? '<button class="btn go" id="fagain">Try again</button>' : ''}<button class="btn" data-fclose>${err ? 'Close' : 'Cancel'}</button></div></div>`;
+    if (err) $('#fagain').onclick = () => runFocus(focus);
+  };
+  status('Collecting page text…');
+  // Give the background a moment to read pages it hasn't seen yet; titles work without it.
+  await Promise.race([api.runtime.sendMessage({ type: 'texts' }).catch(() => {}), new Promise<void>((r) => setTimeout(r, 4000))]);
+  const texts = new Map((await allTexts().catch(() => [])).map((r) => [r.tabId, r]));
+  const sheets = S.map((s) => { const r = texts.get(s.id); return { id: s.id, t: s.t, d: s.d, text: r && r.url === s.url ? r.text : '' }; });
+  let res: FocusResult;
+  try { res = await focusStack(focus, sheets, { onStep: (m) => status(m), ...redo }); }
+  catch (e0) {
+    const e = e0 as DetailedError;
+    status(e.message, true);
+    if (e.detail) { const c = document.createElement('button'); c.className = 'btn'; c.textContent = 'Copy details'; c.onclick = () => navigator.clipboard.writeText(e.detail!).then(() => (c.textContent = 'Copied')); f.querySelector<HTMLElement>('.frow')?.appendChild(c); }
+    return;
+  }
+  if (run !== focusRun) return;
+  lastFocus = focus;
+  api.storage.local.set({ focus: { text: focus, at: Date.now() } }); // for "where you left off" later
+  res.no = redo.no || []; showPicks(focus, res, run);
+}
+
+function showPicks(focus: string, res: FocusResult, run: number) {
+  const f = $('#focus');
+  const row = (p: FocusPick) => { const s = byId(p.id); return s ? `<label class="fpick"><input type="checkbox" data-fid="${s.id}" ${p.keep ? 'checked' : ''}>${fav(s)}<span>${esc(s.t)}<small>${esc(s.d)}${s.st && stacks[s.st] ? ` · now in "${esc(stacks[s.st].name)}"` : ''}</small></span></label>` : ''; };
+  const kept = res.picks.filter((p) => p.keep), rest = res.picks.filter((p) => !p.keep);
+  f.innerHTML = `<div class="fbox"><h2>Your focus stack</h2>
+    <input id="fname" class="fin" type="text" maxlength="40" value="${esc(res.name)}" aria-label="Stack name">
+    <p class="fsub">${kept.length ? `${kept.length} sheet${kept.length > 1 ? 's' : ''} look${kept.length > 1 ? '' : 's'} like ${kept.length > 1 ? 'they belong' : 'it belongs'} to "${esc(focus)}". Untick any that don't.` : `Nothing clearly matched "${esc(focus)}". Tick any that belong.`}</p>
+    <div class="flist">${kept.map(row).join('')}</div>
+    ${rest.length ? `<h3>Maybe related</h3><div class="flist">${rest.map(row).join('')}</div>` : ''}
+    <details class="fredo"><summary>Not quite right? Try again</summary>
+      <input id="fhint" class="fin" type="text" maxlength="200" placeholder="Add a detail, e.g. only the application pages" aria-label="Add a detail for the next try">
+      <p class="fsub">Sheets you untick are left out next time. Sheets you keep ticked stay in.</p>
+      <button class="btn" id="fredo">Try again</button></details>
+    <div class="frow"><button class="btn go" id="fmake">Make the stack</button><button class="btn" data-fclose>Cancel</button></div></div>`;
+  $('#fredo').onclick = () => {
+    const boxes = [...f.querySelectorAll<HTMLInputElement>('[data-fid]')], kept = new Set(res.picks.filter((p) => p.keep).map((p) => p.id));
+    const yes = boxes.filter((c) => c.checked).map((c) => +c.dataset.fid!);
+    const no = [...(res.no || []), ...boxes.filter((c) => !c.checked && kept.has(+c.dataset.fid!)).map((c) => +c.dataset.fid!)];
+    runFocus(focus, { yes, no, hint: $<HTMLInputElement>('#fhint').value.trim() });
+  };
+  $('#fmake').onclick = () => {
+    if (run !== focusRun) return;
+    const ids = [...f.querySelectorAll<HTMLElement>('[data-fid]:checked')].map((c) => +c.dataset.fid!).filter((id) => byId(id));
+    const name = $<HTMLInputElement>('#fname').value.trim().slice(0, 40) || focus.slice(0, 40);
+    if (!ids.length) { toast('Tick at least one sheet.'); return; }
+    closeFocus();
+    if (ids.length === 1) { matAdd(ids); return; }
+    ids.forEach((id) => pullFromStack(byId(id)));
+    cleanStacks();
+    const k = 'f' + Date.now(), [x, y] = slots(1)[0];
+    stacks[k] = { name, order: ids, x, y };
+    ids.forEach((id) => (byId(id).st = k));
+    setMode('desk');
+    takeMat(k).then(() => toast(`Made "${name}" with ${ids.length} sheets. It has your focus mat now.`));
+  };
+}
+
+// ---------- search ----------
+function setQuery(v: string) { q = v.trim().toLowerCase(); render(); }
+$('#searchbtn').onclick = () => { $('#search').classList.add('open'); $('#q').focus(); };
+$('#q').oninput = (e) => setQuery((e.target as HTMLInputElement).value);
+$('#q').onkeydown = (e) => {
+  if (e.key === 'Escape') { (e.target as HTMLInputElement).value = ''; setQuery(''); $('#search').classList.remove('open'); (e.target as HTMLElement).blur(); }
+  if (e.key === 'Enter') { const m = byRecent().find(hit); if (m) { toast(`Opened "${m.t}".`); goTo(m.id); } else toast(`No sheet matches "${(e.target as HTMLInputElement).value}".`); }
+};
+document.addEventListener('keydown', (e) => { if (e.key === '/' && !(e.target as HTMLElement).matches('input')) { e.preventDefault(); $('#searchbtn').click(); } });
+
+// AI is on but Firefox no longer has your OK (a reload or reinstall can drop it). Browsers only
+// let an extension ask from a click, so show a bar with a button instead of asking on load.
+async function checkConsent() {
+  document.querySelector<HTMLElement>('.consent')?.remove();
+  if (!needsDataConsent || !cfg.aiOn) return;
+  const need: DataPerm[] = [];
+  if (!(await hasDataConsent())) need.push(...AI_DATA);
+  if (cfg.aiSearch && !(await hasSearchConsent())) need.push(...SEARCH_DATA);
+  if (!need.length) return;
+  const bar = document.createElement('div');
+  bar.className = 'consent'; bar.setAttribute('role', 'status');
+  bar.innerHTML = '<span>AI is on, but Firefox needs your OK again to send page data to your model server.</span><button class="btn go">Allow</button><button class="btn">Turn AI off</button>';
+  const [allow, off] = bar.querySelectorAll<HTMLElement>('button');
+  allow.onclick = () => api.permissions.request({ data_collection: need }).catch(() => false).then((ok) => { if (ok) { bar.remove(); toast('Thanks. AI features are back.'); } });
+  off.onclick = () => { cfg.aiOn = false; saveSettings(api, cfg); bar.remove(); render(); };
+  document.querySelector<HTMLElement>('header')!.after(bar);
+}
+
+// First run: a three-step card (desk, mat, sleep). Shown once.
+async function welcome() {
+  const { welcomed } = await api.storage.local.get('welcomed'); if (welcomed) return;
+  const c = document.createElement('section');
+  c.className = 'welcome'; c.setAttribute('aria-label', 'Welcome');
+  c.innerHTML = `<h2>Welcome to your desk</h2><ol>
+    <li><b>The desk</b> holds every open tab as a sheet. Drop one sheet on another to make a stack.</li>
+    <li><b>The focus mat</b> holds what you're working on now. ${canHide ? 'Your tab bar shows only these.' : ''} Drag sheets onto it, or press a stack's mat button.</li>
+    <li><b>Sleep</b> (moon) frees a tab's memory. A green dot means the tab is loaded; no dot means it's asleep.</li></ol>
+    <button class="btn go" id="welcomeok">Got it</button>`;
+  document.body.appendChild(c);
+  $('#welcomeok').onclick = () => { c.remove(); api.storage.local.set({ welcomed: true }); };
+  $('#welcomeok').focus({ preventScroll: true });
+}
+
+getSettings(api).then((s) => { cfg = s; applyLook(); $('#mat').classList.toggle('open', !!cfg.matOpen); })
+  .then(() => sync(true))
+  .then(() => {
+    const u = new URLSearchParams(location.search);
+    if (u.has('focus') || u.has('settings')) history.replaceState(null, '', location.pathname);
+    if (u.has('focus')) askFocus();
+    if (u.has('settings') && $('#settings').hidden) toggleSettings();
+  })
+  .then(() => welcome())
+  .then(() => checkConsent())
+  .then(() => api.runtime.sendMessage({ type: 'backfill' }).catch(() => {}));
