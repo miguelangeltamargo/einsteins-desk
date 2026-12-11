@@ -7,10 +7,13 @@ export const DEFAULTS = {
   peek: true,           // Firefox/Zen: tab bar keeps only the most recent tabs, the rest live on the desk
   peekCount: 8,
   matFull: true,        // when a sheet leaves the mat, the next most recent tab takes its place
-  pinned: 'box',        // pinned / Zen Essential tabs: 'box' = own section, 'hide' = not shown
+  pinned: 'line',       // pinned / Zen Essential tabs: 'line' = one folded line, 'box' = own section, 'hide' = not shown
   matSide: 'bottom',    // where the focus mat sits: 'bottom' or 'left'
   deskPan: true,        // the desk is a space you can pan in every direction; it grows as it fills
-  showQuote: true,      // the quiet quote on the desk
+  showQuote: false,     // the quiet quote on the desk (opt-in)
+  messy: false,         // "Messy desk": loose sheets sit at slight angles
+  matOpen: true,        // the focus mat starts open, so your working set is the first thing you see
+  earlier: false,       // sheets you haven't touched for a day go into an "Earlier" stack
   deskC1: '#23392f', deskC2: '#1b2e26', // desk gradient (top → bottom)
   matC1: '#14211b', matC2: '#0e1814',   // focus mat gradient
   mode: 'lean',         // 'lean' = top bite only; 'full' (coming) = scrollable sheets, summaries
