@@ -339,3 +339,7 @@ body.mat-bottom #toast{bottom:64px}
 #stackmenu button{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;background:none;border:0;color:var(--ink);font:500 14px system-ui,sans-serif;padding:9px 10px;border-radius:7px;cursor:pointer;min-height:40px}
 #stackmenu button:hover,#stackmenu button:focus-visible{background:#ffffff1a;outline:none}
 #stackmenu small{color:var(--mute)}
+
+/* zoom control in the desk toolbar */
+.zoom{display:inline-flex;align-items:center;gap:2px}
+.zoom #zreset{min-width:56px;font-variant-numeric:tabular-nums}

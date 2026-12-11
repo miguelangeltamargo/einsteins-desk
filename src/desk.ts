@@ -38,6 +38,9 @@ const IC: Record<string, string> = {
 };
 
 let S: Sheet[] = [], stacks: Record<string, Stack> = {}, looseCols: number | null = null, mode = 'desk', deskH = 560, fanK: string | null = null, pendingRename: string | null = null, selfId: number | null = null;
+// Desk zoom (see the zoom section).
+const ZMIN = 0.3, ZMAX = 2;
+let zoom = 1, zoomSaveT: ReturnType<typeof setTimeout> | undefined, zoomRenderT: ReturnType<typeof setTimeout> | undefined;
 let drag: Drag | null = null, needSync = false, seed = 7, matIds: number[] = [], matStack: string | null = null, q = '';
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 let ES: Sheet[] = []; // pinned tabs (Zen Essentials + Pinned): never on the desk itself
@@ -247,7 +250,7 @@ function render() {
   if (pendingRename && mode === 'desk') { const k = pendingRename; pendingRename = null; startRename(k); }
 }
 function renderDesk() {
-  tools.innerHTML = `<button class="btn" id="spread">Spread out</button><button class="btn" id="bysite">Group by site</button><span class="help">Drop a sheet on another to stack · <kbd>Alt</kbd>+scroll a stack to flip · <kbd>Shift</kbd>+drag moves a stack · keys: arrows, <kbd>Enter</kbd>, <kbd>M</kbd> mat, <kbd>Space</kbd> peek</span>`;
+  tools.innerHTML = `<button class="btn" id="spread">Spread out</button><button class="btn" id="bysite">Group by site</button><span class="zoom" role="group" aria-label="Zoom"><button class="btn sm" id="zout" data-tip="Zoom out (−)" aria-label="Zoom out">−</button><button class="btn sm" id="zreset" data-tip="Back to 100% (0)" aria-label="Zoom ${Math.round(zoom * 100)}%, press to reset">${Math.round(zoom * 100)}%</button><button class="btn sm" id="zin" data-tip="Zoom in (+)" aria-label="Zoom in">+</button></span><span class="help">Pinch or <kbd>Ctrl</kbd>+scroll to zoom · Drop a sheet on another to stack · <kbd>Alt</kbd>+scroll a stack to flip · <kbd>Shift</kbd>+drag moves a stack · keys: arrows, <kbd>Enter</kbd>, <kbd>M</kbd> mat, <kbd>Space</kbd> peek</span>`;
   const piles = Object.entries(stacks).map(([k, st]) => {
     const items = st.order.map(byId), shown = items.slice(0, 4).reverse(), n = shown.length;
     const found = q ? items.filter(hit).length : 0;
@@ -266,7 +269,7 @@ function renderDesk() {
   // In pan mode there's a screen's worth of desk on each side, and the page opens in the top middle.
   const vw = view.clientWidth, minX = Math.min(0, ...S.filter((s) => !s.st).map((s) => s.x), ...Object.values(stacks).map((s) => s.x ?? 0));
   const off = cfg.deskPan ? Math.max(vw, 200 - minX) : 0;
-  const size = cfg.deskPan ? `width:${Math.max(vw * 2, maxX + 420)}px;height:${Math.max(view.clientHeight - 4, deskH, maxY + 320)}px` : `height:${Math.max(deskH, maxY + 200)}px`;
+  const size = (cfg.deskPan ? `width:${Math.max(vw * 2 / zoom, maxX + 420)}px;height:${Math.max((view.clientHeight - 4) / zoom, deskH, maxY + 320)}px` : `height:${Math.max(deskH, maxY + 200)}px`) + (zoom !== 1 ? `;zoom:${zoom}` : '');
   const quote = cfg.showQuote ? '<p class="quote">“If a cluttered desk is a sign of a cluttered mind, of what, then, is an empty desk a sign?” <span>Laurence J. Peter</span></p>' : '';
   const deskHtml = `<div id="desk" style="${size}">${piles}${loose}${S.length ? '' : '<div class="empty">No other tabs open. Open a few sites and they will land here.</div>'}${quote}</div>`;
   view.innerHTML = cfg.deskPan
@@ -276,6 +279,7 @@ function renderDesk() {
   view.querySelector<HTMLElement>('.essline')?.addEventListener('toggle', (e) => (pinOpen = (e.target as HTMLDetailsElement).open));
   const undoable = (r: { sn: Snap; msg: string } | null, none: string) => { render(); if (r) toast(r.msg, () => restore(r.sn)); else toast(none); };
   $('#spread').onclick = () => undoable(spread(), 'Nothing is stacked, so it is already spread out.');
+  $('#zin').onclick = () => zoomBy(1.2); $('#zout').onclick = () => zoomBy(1 / 1.2); $('#zreset').onclick = () => zoomTo(1);
   $('#bysite').onclick = () => undoable(groupBySite(), 'No loose sheets share a site.');
 }
 function startRename(k: string) {
@@ -757,6 +761,40 @@ view.addEventListener('click', (e) => {
   const sh = (e.target as HTMLElement).closest<HTMLElement>('.sheet'); if (sh) open(+sh.dataset.id!);
 });
 
+// ---------- zoom ----------
+// Pinch on a trackpad (the browser sends it as Ctrl + wheel), Ctrl/⌘ + scroll, the + − 0 keys,
+// or the buttons. Zooms around the pointer (or the middle of the window) so what you're
+// looking at stays put. Uses CSS zoom on #desk, so sheet positions stay in desk pixels.
+api.storage.local.get('deskZoom').then((r) => { const z = +r?.deskZoom; if (z && z !== zoom) { zoom = Math.min(ZMAX, Math.max(ZMIN, z)); if (mode === 'desk') render(); } }).catch(() => {});
+function zoomTo(z: number, at?: { x: number; y: number }) {
+  z = Math.round(Math.min(ZMAX, Math.max(ZMIN, z)) * 100) / 100;
+  const desk = $('#desk'); if (mode !== 'desk' || !desk || z === zoom) return;
+  const sc = cfg.deskPan ? view : document.scrollingElement as HTMLElement;
+  const v = cfg.deskPan ? view.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
+  const px = (at?.x ?? v.left + v.width / 2) - v.left, py = (at?.y ?? v.top + v.height / 2) - v.top;
+  const d = desk.getBoundingClientRect(), dl = d.left - v.left + sc.scrollLeft, dt = d.top - v.top + sc.scrollTop; // desk's corner in scroll coordinates
+  const k = z / zoom, cx = sc.scrollLeft + px, cy = sc.scrollTop + py;
+  zoom = z; desk.style.zoom = String(z);
+  if (cfg.deskPan) { desk.style.width = Math.max(parseFloat(desk.style.width) || 0, view.clientWidth * 2 / z) + 'px'; desk.style.minHeight = (view.clientHeight - 4) / z + 'px'; }
+  sc.scrollLeft = dl + (cx - dl) * k - px; sc.scrollTop = dt + (cy - dt) * k - py;
+  const zr = $('#zreset'); if (zr) { zr.textContent = Math.round(z * 100) + '%'; zr.setAttribute('aria-label', `Zoom ${Math.round(z * 100)}%, press to reset`); }
+  clearTimeout(zoomSaveT); zoomSaveT = setTimeout(() => api.storage.local.set({ deskZoom: zoom }), 400);
+  clearTimeout(zoomRenderT); zoomRenderT = setTimeout(() => { if (!drag) render(); }, 400); // settle the desk size once the gesture ends
+}
+const zoomBy = (f: number, at?: { x: number; y: number }) => zoomTo(zoom * f, at);
+view.addEventListener('wheel', (e) => {
+  if (mode !== 'desk' || !(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault(); // or the browser zooms the whole page
+  const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY; // lines / pages → pixels
+  zoomBy(Math.min(1.25, Math.max(0.8, Math.exp(-dy * 0.01))), { x: e.clientX, y: e.clientY });
+}, { passive: false });
+document.addEventListener('keydown', (e) => {
+  if (mode !== 'desk' || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).matches?.('input,textarea,select,[contenteditable]') || openDialog()) return;
+  if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomBy(1.2); }
+  else if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomBy(1 / 1.2); }
+  else if (e.key === '0') { e.preventDefault(); zoomTo(1); }
+});
+
 // Alt + scroll over a stack flips which sheet is on top. Plain scroll moves the desk.
 let acc = 0;
 view.addEventListener('wheel', (e) => {
@@ -792,7 +830,7 @@ view.addEventListener('pointermove', (e) => {
   if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5) return;
   const desk = $('#desk'), d = desk.getBoundingClientRect(), el = drag.el;
   if (!drag.moved) { drag.moved = true; document.body.classList.add('drag'); if (drag.pile && !drag.whole) { desk.appendChild(el); el.style.transform = `rotate(${(rnd() - 0.5) * 6}deg)`; } el.classList.add('dragging'); }
-  el.style.left = e.clientX - drag.dx - d.left + 'px'; el.style.top = e.clientY - drag.dy - d.top + 'px';
+  el.style.left = (e.clientX - drag.dx - d.left) / zoom + 'px'; el.style.top = (e.clientY - drag.dy - d.top) / zoom + 'px'; // the rects are zoomed, left/top are not
   if (cfg.deskPan) { // carrying a sheet to an edge moves the desk along
     const v = view.getBoundingClientRect(), edge = 48, step = 14;
     if (e.clientX > v.right - edge) view.scrollLeft += step; else if (e.clientX < v.left + edge) view.scrollLeft -= step;
