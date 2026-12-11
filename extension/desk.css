@@ -255,3 +255,8 @@ body.mat-bottom #toast{bottom:64px}
 .essicons .fav,.essicons i{width:16px;height:16px;flex:none}
 .essline .essboxes{margin:0 8px 8px}
 @media (prefers-reduced-motion:reduce){.essline>summary::before{transition:none}}
+
+/* pan mode: room on the left of the desk; the pinned line stays in view */
+.panwrap{width:max-content;min-width:100%}
+.panfix{position:sticky;left:0}
+.deskwrap{width:max-content}
