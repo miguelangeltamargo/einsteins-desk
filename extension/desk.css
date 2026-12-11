@@ -1,4 +1,4 @@
-:root{--desk:#23392f;--desk2:#1b2e26;--acc:#ffd23f;--paper:#fff;--ink:#eef3ef;--mute:#a9bdb2;color-scheme:dark}
+:root{--desk:#23392f;--desk2:#1b2e26;--acc:#ffd23f;--ring:#e8f1ea;--hi:#8fc4a6;--paper:#fff;--ink:#eef3ef;--mute:#a9bdb2;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{background:var(--desk2)}
@@ -29,7 +29,7 @@ body:not(.footer) .note{display:none}
 #settings h3{font:600 13px system-ui,sans-serif;color:var(--mute);margin:22px 0 8px}
 #settings label{display:flex;gap:10px;align-items:flex-start;padding:8px 0;cursor:pointer;line-height:1.35}
 #settings label small{display:block;color:var(--mute);font-size:13px}
-#settings input[type=checkbox],#settings input[type=radio]{width:18px;height:18px;margin:1px 0 0;accent-color:var(--acc);flex:none}
+#settings input[type=checkbox],#settings input[type=radio]{width:18px;height:18px;margin:1px 0 0;accent-color:var(--hi);flex:none}
 #settings input[type=number],#settings input[type=text]{width:64px;font:15px system-ui,sans-serif;padding:4px 6px;border-radius:6px;border:1px solid #ffffff40;background:#0e1814;color:#fff}
 #settings input[type=text]{width:100%;margin-top:4px;font-family:ui-monospace,monospace;font-size:13px}
 #settings label span:has(>input[type=text]){flex:1}
@@ -49,7 +49,7 @@ body:not(.footer) .note{display:none}
 .modes{display:flex;gap:4px;background:#ffffff12;border:1px solid #ffffff26;border-radius:12px;padding:4px}
 .modes button{font:500 15px system-ui,sans-serif;border:0;background:none;color:var(--ink);padding:10px 18px;border-radius:9px;cursor:pointer;min-height:44px}
 .modes button[aria-pressed=true]{background:var(--ink);color:#141714}
-button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--mute);font-size:13px}
 .tools kbd{font:600 12px system-ui,sans-serif;border:1px solid #ffffff40;border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:#ffffff14;color:#fff}
 .btn{font:500 14px system-ui,sans-serif;border:1px solid #ffffff2e;background:#ffffff14;color:var(--ink);padding:9px 14px;border-radius:10px;cursor:pointer;min-height:40px}
@@ -70,7 +70,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .cap{position:absolute;left:0;right:0;top:100%;margin-top:6px;font:500 13px/1.25 system-ui,sans-serif;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .cap small{color:var(--mute);font-weight:400}
 .cap .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#69db7c;margin-right:6px;vertical-align:1px}
-.fresh .pg{outline:3px solid var(--acc);outline-offset:2px}
+.fresh .pg{outline:3px solid var(--hi);outline-offset:2px}
 .sheet.active .pg{outline:3px solid #fff;outline-offset:2px}
 
 /* sheet actions */
@@ -79,7 +79,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .act svg{width:15px;height:15px}
 .act.x,.act.zz{opacity:0;transition:opacity .15s}
 .sheet:hover .act.x,.sheet:hover .act.zz,.act:focus-visible{opacity:1}
-.act.snd{background:var(--acc);color:#141714}
+.act.snd{background:#f2f5f3;color:#141714}
 .act.snd.off{background:#141714;color:#fff}
 .act:hover{transform:scale(1.08)}
 @media(hover:none){.act.x,.act.zz{opacity:1}}
@@ -95,10 +95,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .pile .cap{display:none}
 .pile .labrow{position:absolute;left:0;top:calc(100% + 12px);display:flex;gap:6px;align-items:center;z-index:2}
 .labrow .labin{position:static}
-.pile .lab{background:var(--acc);color:#141714;font:600 13px system-ui,sans-serif;padding:3px 9px;border-radius:6px;white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis;cursor:text}
+.pile .lab{background:#f3efe2;color:#141714;font:600 13px system-ui,sans-serif;padding:3px 9px;border-radius:6px;white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis;cursor:text}
 .pile .lab small{font-weight:400}
 .pile .lab:hover{outline:2px solid #fff}
-.labin{position:absolute;left:0;top:calc(100% + 9px);width:210px;font:600 15px system-ui,sans-serif;padding:4px 8px;border:2px solid var(--acc);border-radius:6px;background:#fff;color:#141714;z-index:5}
+.labin{position:absolute;left:0;top:calc(100% + 9px);width:210px;font:600 15px system-ui,sans-serif;padding:4px 8px;border:2px solid var(--hi);border-radius:6px;background:#fff;color:#141714;z-index:5}
 .empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);text-align:center;padding:24px}
 
 /* grid */
@@ -115,18 +115,18 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .gr{--cw:199px;display:grid;gap:44px 22px;padding-bottom:40px}
 .gr .sheet{--s:.62;cursor:pointer}
 .rs{position:absolute;top:0;bottom:0;right:-12px;width:22px;cursor:ew-resize;touch-action:none}
-.rs::after{content:"";position:absolute;left:7px;top:50%;height:56px;margin-top:-28px;width:8px;border-radius:4px;background:var(--acc);box-shadow:0 0 0 3px var(--desk2)}
+.rs::after{content:"";position:absolute;left:7px;top:50%;height:56px;margin-top:-28px;width:8px;border-radius:4px;background:#ffffff99;box-shadow:0 0 0 3px var(--desk2)}
 
 /* stack view */
 #fan{position:fixed;inset:0;background:#0d1612ed;display:flex;flex-direction:column;justify-content:center;gap:14px;z-index:200;padding:24px 0}
 .fanhead{padding:0 max(5vw,16px);display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
 .fname{font:700 28px system-ui,sans-serif;color:#fff;background:none;border:1px solid #ffffff40;border-radius:8px;padding:2px 10px;margin-left:-11px;field-sizing:content;min-width:6ch;max-width:100%}
-.fname:focus{border-color:var(--acc);outline:none}
+.fname:focus{border-color:var(--ring);outline:none}
 .fanhead small{font-size:14px;color:var(--mute)}
 .strip{display:flex;gap:32px;overflow-x:auto;scroll-snap-type:x proximity;padding:20px max(5vw,16px) 24px}
 .fitem{scroll-snap-align:center;flex:none;display:flex;flex-direction:column;gap:42px;align-items:flex-start;position:relative}
 .fitem.lift{opacity:.35}
-.fitem.before::before,.fitem.after::after{content:"";position:absolute;top:0;height:240px;width:5px;border-radius:3px;background:var(--acc)}
+.fitem.before::before,.fitem.after::after{content:"";position:absolute;top:0;height:240px;width:5px;border-radius:3px;background:var(--ring)}
 .fitem.before::before{left:-19px}.fitem.after::after{right:-19px}
 .strip .sheet{--s:1;cursor:grab}
 .frow{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:14px}
@@ -189,13 +189,13 @@ body.mat-left.drag #mat:not(.open) .mathandle{padding:16px 40px;min-height:320px
 .flist{display:flex;flex-direction:column;gap:2px}
 .fpick{display:flex;gap:10px;align-items:center;padding:7px 8px;border-radius:8px;cursor:pointer}
 .fpick:hover{background:#ffffff0f}
-.fpick input{width:18px;height:18px;accent-color:var(--acc);flex:none}
+.fpick input{width:18px;height:18px;accent-color:var(--hi);flex:none}
 .fpick .fav,.fpick>i{width:16px;height:16px;flex:none}
 .fpick span{display:block;min-width:0;flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .fpick small{display:block;color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis}
 
 /* give a stack the whole mat */
-.pmat{width:26px;height:26px;border-radius:7px;border:1px solid #ffffff40;background:#141714;color:var(--acc);font-size:13px;line-height:1;cursor:pointer;flex:none;opacity:.75}
+.pmat{width:26px;height:26px;border-radius:7px;border:1px solid #ffffff40;background:#141714;color:#ffffffb0;font-size:13px;line-height:1;cursor:pointer;flex:none;opacity:.75}
 .pmat:hover{opacity:1;transform:scale(1.08)}
 .pmat.on{background:var(--acc);color:#141714;opacity:1}
 .ghead .pmat{align-self:center}
@@ -236,7 +236,10 @@ body.mat-bottom #toast{bottom:64px}
 @media(hover:none){.act.pk{opacity:1}}
 
 /* keyboard: sheets and stacks take focus; their buttons show while focused */
-.sheet:focus-visible,.pile:focus-visible{outline:2px solid var(--acc);outline-offset:4px;border-radius:6px}
+.sheet:focus-visible,.pile:focus-visible{outline:2px solid var(--ring);outline-offset:4px;border-radius:6px}
 .pile:focus-visible .sheet:last-of-type{outline:none}
 .sheet:focus-within .act.x,.sheet:focus-within .act.zz,.sheet:focus-within .act.mt,.sheet:focus-within .act.pk,
 .pile:focus-visible .sheet:last-of-type .act{opacity:1}
+
+/* yellow belongs to the focus mat and the main action; the stack on the mat keeps a yellow label */
+.pile.onmat .lab{background:var(--acc)}
