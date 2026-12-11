@@ -33,7 +33,7 @@ Typing **d** and a space in the address bar suggests your open tabs, desk stacks
 
 ## AI features (opt-in, in testing)
 AI features are off by default. With them off, the extension makes no network requests. If you turn them on in Settings, the extension talks only to the model server address you enter there. That is either:
-- **a server you run yourself** (for example Ollama on your own computer). Then nothing reaches us. Or
+- **a server you run yourself** (for example Ollama on your own computer), so nothing reaches us, or
 - **the Einstein's Desk beta server** at `ai.cloudstructured.com`, if you joined the beta and added a beta key (see below).
 
 It never talks to any AI company. The "Test connection" button sends only fixed test text. If your server sits behind Cloudflare Access, you can enter an access key (key ID and secret) in Settings. The key is stored only in your browser and sent only to that server address.
