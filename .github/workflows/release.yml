@@ -1,0 +1,139 @@
+# Makes a new version: Actions → Release → Run workflow (on main), pick patch / minor / major.
+#  1. runs the same checks as CI
+#  2. bumps the version in manifest.json + package.json and turns "Unreleased" in CHANGELOG.md
+#     into the new version (fails if Unreleased is empty)
+#  3. rebuilds extension/*.js and core.wasm, commits "Release vX.Y.Z", tags vX.Y.Z, pushes to main
+#  4. builds the Firefox, Chrome and Safari zips + the source zip Mozilla asks for
+#  5. creates a GitHub Release with the changelog section as notes and the zips attached
+#  6. optional: submits to Mozilla Add-ons and/or the Chrome Web Store (needs the store secrets,
+#     see docs/release.md), and asks the website to redeploy so its changelog page updates
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Which part of the version to raise
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      version:
+        description: Or an exact version like 1.0.0 (leave empty to use the choice above)
+        required: false
+        default: ''
+      submit_firefox:
+        description: Submit to Mozilla Add-ons (needs AMO_JWT_ISSUER and AMO_JWT_SECRET)
+        type: boolean
+        default: false
+      submit_chrome:
+        description: Upload to the Chrome Web Store (needs the CWS_* secrets)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Rust toolchain with the wasm target
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          rustup default stable
+
+      - name: Checks
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check
+          npm test
+          npx web-ext lint --source-dir dist/firefox
+          cargo test --manifest-path core/Cargo.toml
+
+      - name: Bump version and changelog
+        id: bump
+        run: |
+          v=$(node tools/version.mjs bump "${{ inputs.version || inputs.bump }}")
+          if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then echo "::error::Tag v$v already exists"; exit 1; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Releasing v$v" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rebuild from source
+        run: |
+          npx tsc -p .
+          cargo build --release --target wasm32-unknown-unknown --manifest-path core/Cargo.toml
+          cp core/target/wasm32-unknown-unknown/release/desk_core.wasm extension/core.wasm
+          npm test
+
+      - name: Commit, tag and push
+        run: |
+          v=${{ steps.bump.outputs.version }}
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A extension package.json package-lock.json CHANGELOG.md
+          git commit -m "Release v$v"
+          git tag -a "v$v" -m "Einstein's Desk $v"
+          git push --atomic origin HEAD:main "v$v"
+
+      - name: Build zips
+        run: |
+          v=${{ steps.bump.outputs.version }}
+          node tools/pack.mjs
+          git archive --format=zip -o dist/einsteins-desk-source.zip HEAD
+          for b in firefox chrome safari source; do mv "dist/einsteins-desk-$b.zip" "dist/einsteins-desk-$v-$b.zip"; done
+          node tools/version.mjs notes "$v" > dist/notes.md
+          ls -l dist/*.zip
+
+      - name: Create GitHub Release
+        run: |
+          v=${{ steps.bump.outputs.version }}
+          gh release create "v$v" dist/einsteins-desk-$v-*.zip \
+            --title "Einstein's Desk $v" --notes-file dist/notes.md --verify-tag
+
+      - name: Submit to Mozilla Add-ons
+        if: inputs.submit_firefox
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          v=${{ steps.bump.outputs.version }}
+          if [ -z "$WEB_EXT_API_KEY" ] || [ -z "$WEB_EXT_API_SECRET" ]; then echo "::error::Add AMO_JWT_ISSUER and AMO_JWT_SECRET secrets first (docs/release.md)"; exit 1; fi
+          # Listed = goes to Mozilla's review queue; approval can take days, so don't wait for it here.
+          npx web-ext sign --channel listed --source-dir dist/firefox \
+            --upload-source-code "dist/einsteins-desk-$v-source.zip" \
+            --approval-timeout 0 --artifacts-dir dist/amo
+
+      - name: Upload to the Chrome Web Store
+        if: inputs.submit_chrome
+        env:
+          EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+          PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+        run: |
+          v=${{ steps.bump.outputs.version }}
+          if [ -z "$EXTENSION_ID" ] || [ -z "$CLIENT_ID" ] || [ -z "$REFRESH_TOKEN" ]; then echo "::error::Add the CWS_* secrets first (docs/release.md)"; exit 1; fi
+          # Upload and submit for review; publishing happens when Google approves it.
+          npx --yes chrome-webstore-upload-cli@4 --source "dist/einsteins-desk-$v-chrome.zip"
+
+      - name: Ask the website to redeploy (changelog page)
+        env:
+          SITE_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$SITE_TOKEN" ]; then echo "No SITE_DISPATCH_TOKEN secret: the site picks up the changelog on its next daily deploy."; exit 0; fi
+          GH_TOKEN="$SITE_TOKEN" gh api repos/miguelangeltamargo/cloudstructured-site/dispatches -f event_type=extension-release

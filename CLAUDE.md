@@ -14,12 +14,15 @@ A browser extension that shows open tabs as sheets of paper on a desk instead of
 - `docs/how-to-integrate-ai.md`: the user's plan for AI features (focus prompt, recaps, missed-idea suggestions, local model).
 - `docs/store.md`: how to publish to each store. `PRIVACY.md`: the privacy policy (keep it true when features change).
 - `TODO.md`: the running to-do list. Keep it updated when features land or get requested.
+- `CHANGELOG.md`: add a line under **Unreleased** for every change people will notice. `ROADMAP.md`: the public short version of TODO.md. Both are published on the website. Releases: `docs/release.md` (GitHub Actions bumps the version, builds the zips, makes the GitHub Release).
 
 ## Commands
 ```bash
 npm ci && npm run build                      # compile src/*.ts -> extension/*.js (npm run check = types only)
 ./build.sh                                   # tsc, build core.wasm, then dist/ zips per browser (tools/pack.mjs) + source zip
 cargo test --manifest-path core/Cargo.toml   # Rust tests
+npm test                                     # unit tests (test/unit, node:test) + per-browser manifest checks
+npm run lint                                 # web-ext lint on the Firefox build
 npx web-ext lint -s extension                # Firefox manifest/code lint
 npx web-ext run -s extension -f /Applications/Zen.app/Contents/MacOS/zen   # launch Zen with a temp profile
 ```
