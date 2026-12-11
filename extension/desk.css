@@ -234,3 +234,9 @@ body.mat-bottom #toast{bottom:64px}
 .sheet:hover .act.pk,.act.pk:focus-visible{opacity:1}
 .pvbox .acts{display:none}
 @media(hover:none){.act.pk{opacity:1}}
+
+/* keyboard: sheets and stacks take focus; their buttons show while focused */
+.sheet:focus-visible,.pile:focus-visible{outline:2px solid var(--acc);outline-offset:4px;border-radius:6px}
+.pile:focus-visible .sheet:last-of-type{outline:none}
+.sheet:focus-within .act.x,.sheet:focus-within .act.zz,.sheet:focus-within .act.mt,.sheet:focus-within .act.pk,
+.pile:focus-visible .sheet:last-of-type .act{opacity:1}
