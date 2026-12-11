@@ -375,7 +375,8 @@ api.commands?.onCommand.addListener((cmd) => {
   if (cmd === 'sleep-mat') sleepMat();
   if (cmd === 'sleep-tab') api.tabs.query({ active: true, currentWindow: true }).then(([t]) => sleepTab(t));
 });
-api.runtime.onMessage.addListener((msg) => {
+api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg?.type === 'add-key') { addKey(msg, sender).then(sendResponse); return true; } // sendResponse: Chrome ignores returned promises
   if (msg?.type === 'backfill') { backfill(); backfillTexts(); }
   if (msg?.type === 'map-refresh') mapSoon(2000); // a new tab used the cached map: refresh it for the next one
   if (msg?.type === 'texts') return backfillTexts().then(() => true); // desk waits for fresh text before a focus run
@@ -391,6 +392,23 @@ api.runtime.onMessage.addListener((msg) => {
   }
   if (msg?.type === 'sleep-tab') api.tabs.get(msg.id).then(sleepTab).catch(() => {});
 });
+
+// "Add to Einstein's Desk" on the beta key page (claim.js). Only that page may hand us a key,
+// and only for a model server on cloudstructured.com. AI stays off: in Firefox, turning it on
+// asks for data consent, which has to come from a click in Settings.
+const KEY_PAGE = 'https://cloudstructured.com/einsteinsdesk/claim/';
+async function addKey(msg, sender) {
+  try {
+    if (sender?.id !== api.runtime.id || !String(sender?.url || '').startsWith(KEY_PAGE)) return { ok: false, error: 'wrong page' };
+    const host = String(msg.server || '').trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+    if (!/^([a-z0-9-]+\.)*cloudstructured\.com$/i.test(host)) return { ok: false, error: 'unknown server' };
+    const id = String(msg.id || '').trim(), secret = String(msg.secret || '').trim();
+    if (!id || !secret || id.length > 200 || secret.length > 200) return { ok: false, error: 'missing key' };
+    const { settings } = await api.storage.local.get('settings');
+    await api.storage.local.set({ settings: { ...(settings || {}), aiEndpoint: `https://${host}`, aiKeyId: id, aiKeySecret: secret } });
+    return { ok: true };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
 
 // Leaving the browser ends the current visit; coming back starts one on the active tab.
 api.windows?.onFocusChanged?.addListener((wid) => {
