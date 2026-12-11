@@ -287,7 +287,7 @@ function renderGrid() {
     return `<section class="grp ${fixed ? 'essgrp' : ''}" data-g="${esc(g.key)}"><div class="ghead">${fixed ? `<h2>${g.name}</h2>` : g.key === '_loose' ? '<h2>Loose sheets</h2>' : `<input class="gname" data-rn="${esc(g.key)}" value="${esc(g.name)}" maxlength="40" aria-label="Stack name">`}<small class="shape">${n} sheets · ${c} × ${Math.ceil(n / c)}</small>${!fixed && g.key !== '_loose' ? `<button class="pmat ${g.key === matStack ? 'on' : ''}" data-takemat="${esc(g.key)}" data-tip="${g.key === matStack ? 'Let go of the focus mat' : 'Give this stack the whole focus mat'}" aria-label="${g.key === matStack ? 'Let go of the focus mat' : `Give ${esc(g.name)} the whole focus mat`}">◆</button>` : ''}</div><div class="gbody"><div class="gr" style="grid-template-columns:repeat(${c},var(--cw))">${g.items.map((s) => sheet(s)).join('')}</div></div>${fixed ? '' : `<div class="rs" data-rs="${esc(g.key)}" title="Drag to change how many columns this stack uses"></div>`}</section>`;
   }).join('') || `<p class="nores">No sheets match "${esc(q)}".</p>`}</div>`;
   const hs = $('#hs'); hs.scrollLeft = sx;
-  const step = (d) => hs.scrollBy({ left: d * hs.clientWidth * 0.7, behavior: 'smooth' });
+  const step = (d) => hs.scrollBy({ left: d * hs.clientWidth * 0.7, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   $('#gprev').onclick = () => step(-1); $('#gnext').onclick = () => step(1);
   hs.addEventListener('wheel', (e) => {
     if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
@@ -515,13 +515,19 @@ function openFan(k) { fanK = k; $('#fan').hidden = false; renderFan(true); }
 function renderFan(first) {
   const st = stacks[fanK]; if (!st) { closeFan(); return; }
   const f = $('#fan'), sx = first ? 0 : $('#strip')?.scrollLeft || 0, items = st.order.map(byId);
-  f.innerHTML = `<div class="fanhead"><input class="fname" id="fname" value="${esc(st.name)}" maxlength="40" aria-label="Stack name"><small>${items.length} sheets · drag or <kbd>Alt</kbd>+arrows to reorder · click a sheet to go to it</small></div><div class="strip" id="strip">${items.map((s, i) => `<div class="fitem" draggable="true" data-id="${s.id}">${sheet(s)}<div class="frow"><span>${i === 0 ? 'Top' : i + 1}</span><button class="btn" data-pull="${s.id}">Pull out of stack</button></div></div>`).join('')}</div><div class="fanbar"><button class="btn" id="prev">← Previous</button><button class="btn" id="next">Next →</button><button class="btn" id="fanmat" style="margin-left:auto">${fanK === matStack ? 'Let go of the focus mat' : 'Give this stack the focus mat'}</button><button class="btn" id="close">Done</button></div>`;
-  const strip = $('#strip'), step = (d) => strip.scrollBy({ left: d * strip.clientWidth * 0.6, behavior: 'smooth' });
+  f.innerHTML = `<div class="fanhead"><input class="fname" id="fname" value="${esc(st.name)}" maxlength="40" aria-label="Stack name"><small>${items.length} sheets · drag, the ← → buttons, or <kbd>Alt</kbd>+arrows to reorder · click a sheet to go to it</small></div><div class="strip" id="strip">${items.map((s, i) => `<div class="fitem" draggable="true" data-id="${s.id}">${sheet(s)}<div class="frow"><span>${i === 0 ? 'Top' : i + 1}</span><button class="btn sm" data-mv="-1" data-id="${s.id}" aria-label="Move ${esc(s.t)} left" ${i === 0 ? 'disabled' : ''}>←</button><button class="btn sm" data-mv="1" data-id="${s.id}" aria-label="Move ${esc(s.t)} right" ${i === items.length - 1 ? 'disabled' : ''}>→</button><button class="btn" data-pull="${s.id}">Pull out of stack</button></div></div>`).join('')}</div><div class="fanbar"><button class="btn" id="prev">← Previous</button><button class="btn" id="next">Next →</button><button class="btn" id="fanmat" style="margin-left:auto">${fanK === matStack ? 'Let go of the focus mat' : 'Give this stack the focus mat'}</button><button class="btn" id="close">Done</button></div>`;
+  const strip = $('#strip'), step = (d) => strip.scrollBy({ left: d * strip.clientWidth * 0.6, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   strip.scrollLeft = sx;
   $('#prev').onclick = () => step(-1); $('#next').onclick = () => step(1); $('#close').onclick = closeFan;
   $('#fanmat').onclick = () => takeMat(fanK === matStack ? null : fanK);
   const fn = $('#fname'); fn.onchange = () => { rename(fanK, fn.value); render(); }; fn.onkeydown = (e) => { if (e.key === 'Enter') fn.blur(); };
   f.onclick = (e) => {
+    const mv = e.target.closest('[data-mv]');
+    if (mv) { // move a sheet left or right without dragging
+      const id = +mv.dataset.id, o = st.order, i = o.indexOf(id), j = i + +mv.dataset.mv;
+      if (j >= 0 && j < o.length) { [o[i], o[j]] = [o[j], o[i]]; save(); render(); renderFan(); $(`#strip [data-mv="${mv.dataset.mv}"][data-id="${id}"]:not([disabled])`)?.focus(); }
+      return;
+    }
     const p = e.target.closest('[data-pull]');
     if (p) { const s = byId(p.dataset.pull); pullFromStack(s); s.x = st.x + 210 + rnd() * 40; s.y = st.y + 30 + rnd() * 40; s.r = (rnd() - 0.5) * 6; cleanStacks(); save(); render(); renderFan(); return; }
     const sh = e.target.closest('.sheet'); if (sh) open(+sh.dataset.id);
@@ -862,7 +868,7 @@ $('#searchbtn').onclick = () => { $('#search').classList.add('open'); $('#q').fo
 $('#q').oninput = (e) => setQuery(e.target.value);
 $('#q').onkeydown = (e) => {
   if (e.key === 'Escape') { e.target.value = ''; setQuery(''); $('#search').classList.remove('open'); e.target.blur(); }
-  if (e.key === 'Enter') { const m = byRecent().find(hit); if (m) goTo(m.id); }
+  if (e.key === 'Enter') { const m = byRecent().find(hit); if (m) { toast(`Opened "${m.t}".`); goTo(m.id); } else toast(`No sheet matches "${e.target.value}".`); }
 };
 document.addEventListener('keydown', (e) => { if (e.key === '/' && !e.target.matches('input')) { e.preventDefault(); $('#searchbtn').click(); } });
 
