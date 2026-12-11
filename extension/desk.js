@@ -22,7 +22,8 @@ let drag = null, needSync = false, seed = 7, matIds = [], matStack = null, q = '
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 let ES = []; // pinned tabs (Zen Essentials + Pinned): never on the desk itself
 let earlierOut = new Set(); // sheets you pulled out of the Earlier stack stay out
-let advOpen = false, pinOpen = false, deskOff = 0, panShift = 0, centered = false; // pan mode: left room before the desk's 0 point
+const folds = { look: false, ai: false, more: false }; // which settings sections are open
+let pinOpen = false, deskOff = 0, panShift = 0, centered = false; // pan mode: left room before the desk's 0 point
 let essSites = []; // sites you marked as Essentials (the tabs API can't tell them from Pinned)
 const isEss = (s) => essSites.includes(s.d);
 const byId = (id) => S.find((s) => s.id == id) ?? ES.find((s) => s.id == id);
@@ -382,11 +383,29 @@ async function renderSettings() {
     ${chk('aiSearch', 'Find new pages on the web for my focus', 'The model writes a few search queries from the sheets on your focus mat and sends them to your search server. New tabs then show pages you haven\'t seen yet.')}
     ${chk('aiHistory', 'Also suggest from my browsing history', 'Asks the browser for history access when you turn it on, and gives it back when you turn it off.')}` : '';
   box.innerHTML = `<h2>Settings <button class="btn" id="setclose">Done</button></h2>
+    <details class="fold" data-fold="look" ${folds.look ? 'open' : ''}><summary>Appearance</summary>
+    <section class="sg">
+    ${grad('deskC1', 'deskC2', 'Desk color')}
+    ${grad('matC1', 'matC2', 'Mat color')}
+    ${chk('messy', 'Messy desk', 'Loose sheets and stacks sit at slight angles, like real paper.')}
+    ${chk('showTitle', 'Show the title')}
+    ${chk('showHelp', 'Show tips next to the buttons')}
+    ${chk('showQuote', 'Show the quote on the desk')}
+    ${chk('showFooter', 'Show the legend at the bottom')}</section>
+    </details>
+    <details class="fold" data-fold="ai" ${folds.ai ? 'open' : ''}><summary>AI <span class="tag">Testing</span></summary>
+    <section class="sg">
+    ${chk('aiOn', 'Use AI features', 'Talks only to a model server you run yourself. Off = no network requests at all.' + (needsDataConsent ? ' Firefox will ask you to allow sending page content and browsing activity to it.' : '') + ' With it on, ✦ Focus gathers the sheets for what you\'re working on and new tabs suggest pages.')}
+    ${aiFields}</section>
+    ${cfg.aiOn ? `<section class="sg"><h3>Models and search server</h3>
+    ${field('aiChatModel', 'Chat model', 'The Ollama model that writes names and queries.')}
+    ${field('aiEmbedModel', 'Embedding model', 'The Ollama model that compares pages.')}
+    ${field('aiSearchUrl', 'Search server', 'SearXNG or compatible. Empty = your model server + /search.', 'placeholder="empty = model server + /search"')}</section>` : ''}
+    </details>
     <section class="sg"><h3>Desk</h3>
     ${rad('clickAction', 'open', 'Clicking a sheet goes straight to the tab')}
     ${rad('clickAction', 'preview', 'Clicking a sheet peeks first', 'Shows it big with a "Go to tab" button. Every sheet also has a peek (eye) button for this.')}
     ${chk('deskPan', 'Spread-out desk', 'Move around the desk in every direction: scroll, Shift + scroll, or drag an empty spot. It opens in the top middle and grows as it fills up.')}
-    ${chk('messy', 'Messy desk', 'Loose sheets and stacks sit at slight angles, like real paper.')}
     ${chk('earlier', 'Put sheets from before today in an "Earlier" stack', 'Sheets you haven\'t touched for a day go into one stack. Pull one out and it stays out.')}</section>
 
     <section class="sg"><h3>Focus mat</h3>
@@ -410,31 +429,17 @@ async function renderSettings() {
     <p class="stat">${trailN} pages so far.</p>
     <button class="btn" id="cleartrail">Clear my trail</button></section>
 
-    <section class="sg"><h3>AI <span class="tag">Testing</span></h3>
-    ${chk('aiOn', 'Use AI features', 'Talks only to a model server you run yourself. Off = no network requests at all.' + (needsDataConsent ? ' Firefox will ask you to allow sending page content and browsing activity to it.' : '') + ' With it on, ✦ Focus gathers the sheets for what you\'re working on and new tabs suggest pages.')}
-    ${aiFields}</section>
 
-    <details class="adv" ${advOpen ? 'open' : ''}><summary>More settings</summary>
-    <section class="sg"><h3>Look</h3>
-    ${grad('deskC1', 'deskC2', 'Desk color')}
-    ${grad('matC1', 'matC2', 'Mat color')}
-    ${chk('showTitle', 'Show the title')}
-    ${chk('showHelp', 'Show tips next to the buttons')}
-    ${chk('showQuote', 'Show the quote on the desk')}
-    ${chk('showFooter', 'Show the legend at the bottom')}</section>
+    <details class="fold" data-fold="more" ${folds.more ? 'open' : ''}><summary>Shortcuts and memory</summary>
     <section class="sg"><h3>Shortcuts</h3>
     <p class="stat">Alt+Shift+D opens the desk. Alt+Shift+F sets your focus. Alt+Shift+S sleeps everything on the mat except the tab you're on. Alt+Shift+Z sleeps the tab you're on and jumps to the next one. Give a stack the whole mat with its ◆ button, or Shift + drag it onto the mat.</p></section>
     <section class="sg"><h3>Memory</h3>
     <p class="stat">Saves only the top of each page, about 10–20 KB per tab. ${bites.length} pictures saved · ${kb.toLocaleString()} KB</p>
     <button class="btn" id="clearpics">Clear saved pictures</button></section>
-    ${cfg.aiOn ? `<section class="sg"><h3>AI models</h3>
-    ${field('aiChatModel', 'Chat model', 'The Ollama model that writes names and queries.')}
-    ${field('aiEmbedModel', 'Embedding model', 'The Ollama model that compares pages.')}
-    ${field('aiSearchUrl', 'Search server', 'SearXNG or compatible. Empty = your model server + /search.', 'placeholder="empty = model server + /search"')}</section>` : ''}
     </details>`;
   box.scrollTop = keep;
   $('#setclose').onclick = toggleSettings;
-  box.querySelector('.adv').ontoggle = (e) => (advOpen = e.target.open);
+  box.querySelectorAll('.fold').forEach((d) => (d.ontoggle = () => (folds[d.dataset.fold] = d.open)));
   if ($('#aitest')) $('#aitest').onclick = async () => {
     const out = $('#airesult');
     out.textContent = 'Testing…';

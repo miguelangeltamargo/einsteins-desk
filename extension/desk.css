@@ -298,11 +298,11 @@ body.mat-bottom #toast{bottom:64px}
 #settings label.field input[type=password]{width:100%;font:13px ui-monospace,monospace;padding:4px 6px;border-radius:6px;border:1px solid #ffffff40;background:#0e1814;color:#fff;box-sizing:border-box}
 #settings label.field small.err{color:#ffb4a8}
 #settings input[aria-invalid=true]{border-color:#ffb4a8}
-#settings .adv{margin:16px 0 0}
-#settings .adv>summary{cursor:pointer;color:#fff;font:600 15px system-ui,sans-serif;padding:10px 2px;list-style:none}
-#settings .adv>summary::before{content:"▸ ";color:var(--mute)}
-#settings .adv[open]>summary::before{content:"▾ "}
-#settings .adv>summary::-webkit-details-marker{display:none}
+#settings .fold{margin:16px 0 0}
+#settings .fold>summary{cursor:pointer;color:#fff;font:600 15px system-ui,sans-serif;padding:10px 2px;list-style:none}
+#settings .fold>summary::before{content:"▸ ";color:var(--mute)}
+#settings .fold[open]>summary::before{content:"▾ "}
+#settings .fold>summary::-webkit-details-marker{display:none}
 
 /* errors: one sentence, then actions */
 .errmsg{margin:0 0 6px;color:#ffb4a8}
