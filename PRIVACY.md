@@ -23,6 +23,7 @@ Pictures are deleted when you close the tab. Removing the extension deletes all 
 - **Scripting:** to check how far a page is scrolled, so the picture shows the top of the page.
 - **Storage:** to keep your desk layout and settings.
 - **Tab hiding (Firefox/Zen only):** so the tab bar shows only the tabs on your focus mat.
+- **Tab groups:** in Zen, which doesn't hide tabs, the tabs off your focus mat go into one collapsed "Desk" group instead. Only tabs the extension moved there are touched.
 - **Menus (Firefox/Zen only):** for "Sleep tab" when you right-click a tab, and "Set my focus" on the toolbar icon.
 - **History (optional, off by default):** only if you turn on history suggestions.
 - **Alarms:** while AI is on, wakes the extension every few minutes to prepare new tab suggestions. Does nothing while AI is off.
