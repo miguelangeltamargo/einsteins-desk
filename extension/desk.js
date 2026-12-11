@@ -1,6 +1,6 @@
 // Einstein's Desk page: your real tabs as sheets. Ported from prototype/desk.html.
 import { allBites, clearBites, allTexts, recentVisits, clearVisits } from './db.js';
-import { DEFAULTS, getSettings, saveSettings } from './settings.js';
+import { DEFAULTS, getSettings, saveSettings, withDefaults } from './settings.js';
 import { testConnection, focusStack, AI_DATA, needsDataConsent, SEARCH_DATA } from './ai.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
@@ -199,7 +199,7 @@ const onMat = (s) => matIds.includes(s.id);
 const hit = (s) => !q || `${s.t} ${s.d} ${s.url}`.toLowerCase().includes(q);
 const matBtn = (s) => s.pinned || s.grouped ? (s.pinned ? essBtn(s) : '') : `<button class="act mt ${onMat(s) ? 'on' : ''}" data-act="mat" data-id="${s.id}" aria-label="${onMat(s) ? 'Take off' : 'Put on'} the focus mat" title="${onMat(s) ? 'On your focus mat (click to take off)' : 'Put on focus mat'}">${onMat(s) ? IC.onmat : IC.mat}</button>`;
 const acts = (s) => `<div class="acts">${matBtn(s)}<button class="act pk" data-act="peek" data-id="${s.id}" aria-label="Peek at ${esc(s.t)}" title="Peek (big preview)">${IC.peek}</button>${s.audio || s.muted ? `<button class="act snd ${s.muted ? 'off' : ''}" data-act="mute" data-id="${s.id}" aria-label="${s.muted ? 'Unmute' : 'Mute'} ${esc(s.t)}" title="${s.muted ? 'Unmute' : 'Mute'}">${s.muted ? IC.muted : IC.snd}</button>` : ''}${canSleep && s.live && !s.active ? `<button class="act zz" data-act="sleep" data-id="${s.id}" aria-label="Put ${esc(s.t)} to sleep" title="Sleep (frees its memory)">${IC.zz}</button>` : ''}<button class="act x" data-act="close" data-id="${s.id}" aria-label="Close ${esc(s.t)}" title="Close tab">${IC.x}</button></div>`;
-const sheet = (s, extra = '') => `<div class="sheet ${isFresh(s) ? 'fresh' : ''} ${s.active ? 'active' : ''} ${hit(s) ? '' : 'miss'}" data-id="${s.id}" ${/tabindex/.test(extra) ? '' : `tabindex="0" role="button" aria-label="${esc(s.t)}, ${esc(s.d)}. Enter to go to it"`} ${extra}><div class="pg">${face(s)}</div><div class="cap">${s.live ? '<i class="dot" title="Loaded"></i>' : ''}${esc(s.t)} <small>· ${esc(s.d)} · ${ago(s)}</small></div>${acts(s)}</div>`;
+const sheet = (s, extra = '') => `<div class="sheet ${isFresh(s) ? 'fresh' : ''} ${s.active ? 'active' : ''} ${hit(s) ? '' : 'miss'}" data-id="${s.id}" ${/tabindex/.test(extra) ? '' : `tabindex="0" role="button" aria-label="${esc(s.t)}, ${esc(s.d)}. Enter to go to it"`} ${extra}><div class="pg">${face(s)}</div><div class="cap">${s.live ? '<i class="dot" title="Loaded"></i><span class="vh">Loaded. </span>' : ''}${esc(s.t)} <small>· ${esc(s.d)} · ${ago(s)}</small></div>${acts(s)}</div>`;
 const byRecent = () => [...S].sort((a, b) => b.at - a.at);
 
 // ---------- render ----------
@@ -381,8 +381,8 @@ async function renderSettings() {
     <section class="sg"><h3>Focus mat</h3>
     ${rad('matSide', 'bottom', 'Along the bottom of the screen')}
     ${rad('matSide', 'left', 'Along the left side')}
-    <label><span>Sheets on the mat: <input type="number" min="3" max="30" data-k="peekCount" value="${cfg.peekCount}"></span></label>
-    ${chk('peek', 'Tab bar shows only the sheets on my focus mat', canHide ? 'Everything else stays open on the desk. Pinned tabs always stay.' : 'Needs Firefox or Zen. Chrome and Safari don\'t let extensions hide tabs.', !canHide)}
+    <label><span>Sheets on the mat: <input type="number" min="3" max="30" data-k="matSize" value="${cfg.matSize}"></span></label>
+    ${chk('matOnlyTabs', 'Tab bar shows only the sheets on my focus mat', canHide ? 'Everything else stays open on the desk. Pinned tabs always stay.' : 'Needs Firefox or Zen. Chrome and Safari don\'t let extensions hide tabs.', !canHide)}
     ${chk('matFull', 'Keep the mat full', 'When a sheet leaves the mat (closed or dragged off), your next most recent tab takes its place. Not while a stack has the mat.')}
     ${grad('matC1', 'matC2', 'Mat color')}
     <p class="stat">Give a stack the whole mat with its ◆ button, or Shift + drag it onto the mat. Alt+Shift+S sleeps everything on the mat except the tab you're on. Alt+Shift+Z sleeps the tab you're on and jumps to the next one.</p></section>
@@ -711,7 +711,7 @@ api.tabs.onUpdated.addListener((id, ch) => { if (ch.title || ch.status === 'comp
 api.runtime.onMessage.addListener((m) => { if (m?.type === 'bite') syncSoon(); if (m?.type === 'open-focus') askFocus(); });
 
 api.storage.onChanged?.addListener((ch) => {
-  if (ch.settings) { cfg = { ...DEFAULTS, ...ch.settings.newValue }; applyLook(); }
+  if (ch.settings) { cfg = withDefaults(ch.settings.newValue); applyLook(); }
   if (ch.essSites) { essSites = ch.essSites.newValue || []; render(); }
   if (ch.matStack) { matStack = ch.matStack.newValue || null; render(); if (!$('#fan').hidden) renderFan(); }
   if (ch.mat && !drag) { matIds = ch.mat.newValue || []; render(); if (!$('#fan').hidden) renderFan(); }
@@ -723,7 +723,7 @@ const overMatAt = (x, y) => { const r = $('#mat').getBoundingClientRect(); retur
 // Put sheets on the mat. While a stack owns the mat, they join that stack instead.
 function matAdd(ids) {
   const st = matStack && stacks[matStack];
-  if (!st) { matSend({ type: 'mat-add', ids }); toast(ids.length > 1 ? `Put ${Math.min(ids.length, cfg.peekCount)} sheets on the focus mat.` : `Put "${byId(ids[0])?.t}" on the focus mat.`); return; }
+  if (!st) { matSend({ type: 'mat-add', ids }); toast(ids.length > 1 ? `Put ${Math.min(ids.length, cfg.matSize)} sheets on the focus mat.` : `Put "${byId(ids[0])?.t}" on the focus mat.`); return; }
   ids.map(byId).filter(Boolean).forEach((s) => { if (s.st === matStack) return; pullFromStack(s); s.st = matStack; st.order.push(s.id); });
   cleanStacks(); save(); render();
   toast(ids.length > 1 ? `Added ${ids.length} sheets to "${st.name}" on your mat.` : `Added "${byId(ids[0])?.t}" to "${st.name}" on your mat.`);
@@ -736,11 +736,11 @@ async function takeMat(key) {
 }
 function renderMat() {
   const box = $('#mat'), items = matIds.map(byId).filter(Boolean), own = matStack && stacks[matStack];
-  const count = own ? `${items.length}` : `${items.length}/${cfg.peekCount}`;
+  const count = own ? `${items.length}` : `${items.length}/${cfg.matSize}`;
   box.innerHTML = `<button class="mathandle" id="mathandle" aria-expanded="${box.classList.contains('open')}"><b>${own ? esc(own.name) : 'Focus mat'}</b><span>${count}</span></button>
-    <div class="matpanel"><div class="mathead"><h2>${own ? esc(own.name) : 'Focus mat'} <small>${own ? `${items.length} sheets` : `${items.length} of ${cfg.peekCount}`}</small></h2><button class="btn" id="matsleep" ${items.length ? '' : 'disabled'} title="Alt+Shift+S">Sleep all</button></div>
+    <div class="matpanel"><div class="mathead"><h2>${own ? esc(own.name) : 'Focus mat'} <small>${own ? `${items.length} sheets` : `${items.length} of ${cfg.matSize}`}</small></h2><button class="btn" id="matsleep" ${items.length ? '' : 'disabled'} title="Alt+Shift+S">Sleep all</button></div>
     ${own ? `<p class="mathelp">Only this stack is on your mat. Closed tabs aren't replaced, and sheets you add here join the stack.</p><button class="btn" id="matletgo">Let go of the mat</button>` : ''}
-    <p class="mathelp">${canHide && cfg.peek ? 'These are the tabs in your tab bar.' : 'Your working set.'} Drag a sheet here or press its mat button. ${own ? '' : 'Shift + drag a stack here to give it the whole mat. '}Drag one out to take it off.</p>
+    <p class="mathelp">${canHide && cfg.matOnlyTabs ? 'These are the tabs in your tab bar.' : 'Your working set.'} Drag a sheet here or press its mat button. ${own ? '' : 'Shift + drag a stack here to give it the whole mat. '}Drag one out to take it off.</p>
     <div class="matlist">${items.map((s) => `<div class="matitem" data-mid="${s.id}">${sheet(s)}</div>`).join('') || '<p class="mathelp">Empty. Drop sheets here.</p>'}</div></div>`;
   $('#mathandle').onclick = () => { cfg.matOpen = box.classList.toggle('open'); saveSettings(api, cfg); renderMat(); };
   $('#matletgo')?.addEventListener('click', () => takeMat(null));
@@ -845,7 +845,23 @@ $('#q').onkeydown = (e) => {
 };
 document.addEventListener('keydown', (e) => { if (e.key === '/' && !e.target.matches('input')) { e.preventDefault(); $('#searchbtn').click(); } });
 
+// First run: a three-step card (desk, mat, sleep). Shown once.
+async function welcome() {
+  const { welcomed } = await api.storage.local.get('welcomed'); if (welcomed) return;
+  const c = document.createElement('section');
+  c.className = 'welcome'; c.setAttribute('aria-label', 'Welcome');
+  c.innerHTML = `<h2>Welcome to your desk</h2><ol>
+    <li><b>The desk</b> holds every open tab as a sheet. Drop one sheet on another to make a stack.</li>
+    <li><b>The focus mat</b> holds what you're working on now. ${canHide ? 'Your tab bar shows only these.' : ''} Drag sheets onto it, or press a stack's ◆.</li>
+    <li><b>Sleep</b> (moon) frees a tab's memory. A green dot means the tab is loaded; no dot means it's asleep.</li></ol>
+    <button class="btn go" id="welcomeok">Got it</button>`;
+  document.body.appendChild(c);
+  $('#welcomeok').onclick = () => { c.remove(); api.storage.local.set({ welcomed: true }); };
+  $('#welcomeok').focus({ preventScroll: true });
+}
+
 getSettings(api).then((s) => { cfg = s; applyLook(); $('#mat').classList.toggle('open', !!cfg.matOpen); })
   .then(() => sync(true))
   .then(() => { if (new URLSearchParams(location.search).has('focus')) { history.replaceState(null, '', location.pathname); askFocus(); } })
+  .then(() => welcome())
   .then(() => api.runtime.sendMessage({ type: 'backfill' }).catch(() => {}));

@@ -279,3 +279,10 @@ body.mat-bottom #toast{bottom:64px}
   .search.open #q{width:min(200px,40vw)}
   .tools .btn{flex:1 1 auto}
 }
+
+/* first-run card */
+.welcome{position:fixed;right:20px;top:84px;z-index:240;width:min(360px,calc(100vw - 40px));background:#14211b;border:1px solid #ffffff26;border-radius:14px;padding:16px 18px;box-shadow:0 12px 32px #0008}
+.welcome h2{font:600 17px system-ui,sans-serif;color:#fff;margin:0 0 6px}
+.welcome ol{margin:0 0 12px;padding-left:20px;font-size:14px;color:var(--ink)}
+.welcome li{margin:6px 0}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

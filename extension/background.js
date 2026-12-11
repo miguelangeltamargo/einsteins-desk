@@ -196,7 +196,7 @@ async function backfill() {
 }
 
 // ---- Focus mat -----------------------------------------------------------------
-// The mat is an ordered list of tab ids (most recent first), at most `peekCount` long.
+// The mat is an ordered list of tab ids (most recent first), at most `matSize` long.
 // Visiting or opening a tab puts it on the mat; the oldest falls off onto the desk.
 // You can also add/remove sheets from the desk page, or "sleep all" to clear it.
 // On Firefox/Zen the tab bar shows only the mat (tabs.hide). We only ever hide tabs
@@ -239,15 +239,15 @@ function matUpdate(change, gone) {
       mat = tabs.filter((t) => matEligible(t) && !t.hidden).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0)).map((t) => t.id);
     }
     mat = mat.filter((id) => matEligible(alive.get(id)));
-    mat = [...new Set(change ? change(mat, alive) : mat)].filter((id) => matEligible(alive.get(id))).slice(0, cfg.peekCount);
-    if (cfg.matFull && mat.length < cfg.peekCount) {
+    mat = [...new Set(change ? change(mat, alive) : mat)].filter((id) => matEligible(alive.get(id))).slice(0, cfg.matSize);
+    if (cfg.matFull && mat.length < cfg.matSize) {
       // Keep the mat full: pull in the next most recent tabs. Skip tabs you took off by hand
       // (until you visit them again) and tabs hidden by someone else (other Zen workspaces).
       const { matOut = [], peekHidden = [] } = await api.storage.local.get(['matOut', 'peekHidden']);
       const out = new Set(matOut), ours = new Set(peekHidden), on = new Set(mat);
       const next = tabs.filter((t) => matEligible(t) && !on.has(t.id) && !out.has(t.id) && !(t.hidden && !ours.has(t.id)))
         .sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
-      for (const t of next) { if (mat.length >= cfg.peekCount) break; mat.push(t.id); }
+      for (const t of next) { if (mat.length >= cfg.matSize) break; mat.push(t.id); }
     }
     await api.storage.local.set({ mat });
     await applyHide(mat, tabs, cfg);
@@ -271,7 +271,7 @@ async function applyHide(mat, tabs, cfg) {
   for (const t of tabs) {
     if (!matEligible(t)) { if (ours.has(t.id)) show.push(t.id); continue; }
     if (t.hidden && !ours.has(t.id)) continue; // hidden by someone else (e.g. another Zen workspace)
-    const keep = !cfg.peek || keepSet.has(t.id) || t.active || t.audible;
+    const keep = !cfg.matOnlyTabs || keepSet.has(t.id) || t.active || t.audible;
     if (keep && ours.has(t.id)) show.push(t.id);
     if (!keep && !t.hidden) hide.push(t.id);
   }
