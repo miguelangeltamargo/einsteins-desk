@@ -868,7 +868,7 @@ function closeFocus() { focusRun++; $('#focus').hidden = true; }
 $('#focus').addEventListener('click', (e) => { if (e.target.id === 'focus' || e.target.closest('[data-fclose]')) closeFocus(); });
 $('#focus').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFocus(); });
 
-async function runFocus(focus) {
+async function runFocus(focus, redo = {}) {
   const run = ++focusRun, f = $('#focus');
   const status = (m, err) => {
     if (run !== focusRun) return;
@@ -881,7 +881,7 @@ async function runFocus(focus) {
   const texts = new Map((await allTexts().catch(() => [])).map((r) => [r.tabId, r]));
   const sheets = S.map((s) => { const r = texts.get(s.id); return { id: s.id, t: s.t, d: s.d, text: r && r.url === s.url ? r.text : '' }; });
   let res;
-  try { res = await focusStack(focus, sheets, { onStep: (m) => status(m) }); }
+  try { res = await focusStack(focus, sheets, { onStep: (m) => status(m), ...redo }); }
   catch (e) {
     status(e.message, true);
     if (e.detail) { const c = document.createElement('button'); c.className = 'btn'; c.textContent = 'Copy details'; c.onclick = () => navigator.clipboard.writeText(e.detail).then(() => (c.textContent = 'Copied')); f.querySelector('.frow')?.appendChild(c); }
@@ -890,7 +890,7 @@ async function runFocus(focus) {
   if (run !== focusRun) return;
   lastFocus = focus;
   api.storage.local.set({ focus: { text: focus, at: Date.now() } }); // for "where you left off" later
-  showPicks(focus, res, run);
+  res.no = redo.no || []; showPicks(focus, res, run);
 }
 
 function showPicks(focus, res, run) {
@@ -902,7 +902,17 @@ function showPicks(focus, res, run) {
     <p class="fsub">${kept.length ? `${kept.length} sheet${kept.length > 1 ? 's' : ''} look${kept.length > 1 ? '' : 's'} like ${kept.length > 1 ? 'they belong' : 'it belongs'} to "${esc(focus)}". Untick any that don't.` : `Nothing clearly matched "${esc(focus)}". Tick any that belong.`}</p>
     <div class="flist">${kept.map(row).join('')}</div>
     ${rest.length ? `<h3>Maybe related</h3><div class="flist">${rest.map(row).join('')}</div>` : ''}
+    <details class="fredo"><summary>Not quite right? Try again</summary>
+      <input id="fhint" class="fin" type="text" maxlength="200" placeholder="Add a detail, e.g. only the application pages" aria-label="Add a detail for the next try">
+      <p class="fsub">Sheets you untick are left out next time. Sheets you keep ticked stay in.</p>
+      <button class="btn" id="fredo">Try again</button></details>
     <div class="frow"><button class="btn go" id="fmake">Make the stack</button><button class="btn" data-fclose>Cancel</button></div></div>`;
+  $('#fredo').onclick = () => {
+    const boxes = [...f.querySelectorAll('[data-fid]')], kept = new Set(res.picks.filter((p) => p.keep).map((p) => p.id));
+    const yes = boxes.filter((c) => c.checked).map((c) => +c.dataset.fid);
+    const no = [...(res.no || []), ...boxes.filter((c) => !c.checked && kept.has(+c.dataset.fid)).map((c) => +c.dataset.fid)];
+    runFocus(focus, { yes, no, hint: $('#fhint').value.trim() });
+  };
   $('#fmake').onclick = () => {
     if (run !== focusRun) return;
     const ids = [...f.querySelectorAll('[data-fid]:checked')].map((c) => +c.dataset.fid).filter((id) => byId(id));
