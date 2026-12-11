@@ -187,28 +187,29 @@ const onMat = (s) => matIds.includes(s.id);
 const hit = (s) => !q || `${s.t} ${s.d} ${s.url}`.toLowerCase().includes(q);
 const matBtn = (s) => s.pinned || s.grouped ? (s.pinned ? essBtn(s) : '') : `<button class="act mt ${onMat(s) ? 'on' : ''}" data-act="mat" data-id="${s.id}" aria-label="${onMat(s) ? 'Take off' : 'Put on'} the focus mat" title="${onMat(s) ? 'On your focus mat (click to take off)' : 'Put on focus mat'}">${onMat(s) ? IC.onmat : IC.mat}</button>`;
 const acts = (s) => `<div class="acts">${matBtn(s)}<button class="act pk" data-act="peek" data-id="${s.id}" aria-label="Peek at ${esc(s.t)}" title="Peek (big preview)">${IC.peek}</button>${s.audio || s.muted ? `<button class="act snd ${s.muted ? 'off' : ''}" data-act="mute" data-id="${s.id}" aria-label="${s.muted ? 'Unmute' : 'Mute'} ${esc(s.t)}" title="${s.muted ? 'Unmute' : 'Mute'}">${s.muted ? IC.muted : IC.snd}</button>` : ''}${canSleep && s.live && !s.active ? `<button class="act zz" data-act="sleep" data-id="${s.id}" aria-label="Put ${esc(s.t)} to sleep" title="Sleep (frees its memory)">${IC.zz}</button>` : ''}<button class="act x" data-act="close" data-id="${s.id}" aria-label="Close ${esc(s.t)}" title="Close tab">${IC.x}</button></div>`;
-const sheet = (s, extra = '') => `<div class="sheet ${isFresh(s) ? 'fresh' : ''} ${s.active ? 'active' : ''} ${hit(s) ? '' : 'miss'}" data-id="${s.id}" ${extra}><div class="pg">${face(s)}</div><div class="cap">${s.live ? '<i class="dot" title="Loaded"></i>' : ''}${esc(s.t)} <small>· ${esc(s.d)} · ${ago(s)}</small></div>${acts(s)}</div>`;
+const sheet = (s, extra = '') => `<div class="sheet ${isFresh(s) ? 'fresh' : ''} ${s.active ? 'active' : ''} ${hit(s) ? '' : 'miss'}" data-id="${s.id}" ${/tabindex/.test(extra) ? '' : `tabindex="0" role="button" aria-label="${esc(s.t)}, ${esc(s.d)}. Enter to go to it"`} ${extra}><div class="pg">${face(s)}</div><div class="cap">${s.live ? '<i class="dot" title="Loaded"></i>' : ''}${esc(s.t)} <small>· ${esc(s.d)} · ${ago(s)}</small></div>${acts(s)}</div>`;
 const byRecent = () => [...S].sort((a, b) => b.at - a.at);
 
 // ---------- render ----------
 function render() {
   document.querySelectorAll('.modes button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.m === mode));
   // Re-rendering replaces the HTML; keep the page and every stack box where you had them scrolled.
-  const wy = scrollY, vx = view.scrollLeft, vy = view.scrollTop, tops = {};
+  const wy = scrollY, vx = view.scrollLeft, vy = view.scrollTop, tops = {}, fo = focusKey();
   view.querySelectorAll('.grp').forEach((g) => (tops[g.dataset.g] = g.querySelector('.gbody').scrollTop));
   mode === 'desk' ? renderDesk() : renderGrid();
   if (cfg.aiOn) { tools.insertAdjacentHTML('afterbegin', '<button class="btn go" id="focusbtn" title="Gather the sheets for what you\'re working on into one stack">✦ Focus</button>'); $('#focusbtn').onclick = openFocus; }
   view.querySelectorAll('.grp').forEach((g) => { if (tops[g.dataset.g]) g.querySelector('.gbody').scrollTop = tops[g.dataset.g]; });
   scrollTo(scrollX, wy); view.scrollLeft = vx; view.scrollTop = vy;
   renderMat();
+  if (fo) refocus(fo);
   if (pendingRename && mode === 'desk') { const k = pendingRename; pendingRename = null; startRename(k); }
 }
 function renderDesk() {
-  tools.innerHTML = `<button class="btn" id="spread">Spread out</button><button class="btn" id="bysite">Group by site</button><span class="help">Drop a sheet on another to stack · <kbd>Alt</kbd>+scroll a stack to flip · <kbd>Shift</kbd>+drag moves a stack</span>`;
+  tools.innerHTML = `<button class="btn" id="spread">Spread out</button><button class="btn" id="bysite">Group by site</button><span class="help">Drop a sheet on another to stack · <kbd>Alt</kbd>+scroll a stack to flip · <kbd>Shift</kbd>+drag moves a stack · keys: arrows, <kbd>Enter</kbd>, <kbd>M</kbd> mat, <kbd>P</kbd> peek</span>`;
   const piles = Object.entries(stacks).map(([k, st]) => {
     const items = st.order.map(byId), shown = items.slice(0, 4).reverse(), n = shown.length;
     const found = q ? items.filter(hit).length : 0;
-    return `<div class="pile ${q && !found ? 'miss' : ''}" data-pile="${esc(k)}" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${(i - n + 1) * 2.5}deg)"`)).join('')}<div class="labrow"><span class="lab" data-lab="${esc(k)}" title="Click to rename">${esc(st.name)} <small>· ${found ? found + ' found of ' : ''}${items.length}${k === matStack ? ' · on your mat' : ''}</small></span><button class="pmat ${k === matStack ? 'on' : ''}" data-takemat="${esc(k)}" title="${k === matStack ? 'Let go of the focus mat' : 'Give this stack the whole focus mat'}" aria-label="${k === matStack ? 'Let go of the focus mat' : `Give ${esc(st.name)} the whole focus mat`}">◆</button></div></div>`;
+    return `<div class="pile ${q && !found ? 'miss' : ''}" data-pile="${esc(k)}" tabindex="0" role="button" aria-label="Stack ${esc(st.name)}, ${items.length} sheets. Enter to fan it out" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `tabindex="-1" style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${(i - n + 1) * 2.5}deg)"`)).join('')}<div class="labrow"><span class="lab" data-lab="${esc(k)}" title="Click to rename">${esc(st.name)} <small>· ${found ? found + ' found of ' : ''}${items.length}${k === matStack ? ' · on your mat' : ''}</small></span><button class="pmat ${k === matStack ? 'on' : ''}" data-takemat="${esc(k)}" title="${k === matStack ? 'Let go of the focus mat' : 'Give this stack the whole focus mat'}" aria-label="${k === matStack ? 'Let go of the focus mat' : `Give ${esc(st.name)} the whole focus mat`}">◆</button></div></div>`;
   }).join('');
   const loose = S.filter((s) => !s.st).map((s) => sheet(s, `style="left:${s.x}px;top:${s.y}px;transform:rotate(${s.r}deg)"`)).join('');
   const maxY = Math.max(0, ...S.filter((s) => !s.st).map((s) => s.y), ...Object.values(stacks).map((s) => s.y));
@@ -320,7 +321,7 @@ async function goTo(id) {
 function preview(id) {
   const s = byId(id); if (!s) return;
   const pv = $('#pv');
-  pv.innerHTML = `<div class="pvbox">${sheet(s)}<h2>${esc(s.t)}</h2><p>${esc(s.url)}</p><div class="pvrow"><button class="btn go" data-go="${s.id}">Go to tab</button><button class="btn" id="pvback">Back to desk</button></div></div>`;
+  pv.innerHTML = `<div class="pvbox">${sheet(s, 'tabindex="-1"')}<h2>${esc(s.t)}</h2><p>${esc(s.url)}</p><div class="pvrow"><button class="btn go" data-go="${s.id}">Go to tab</button><button class="btn" id="pvback">Back to desk</button></div></div>`;
   pv.hidden = false;
   pv.querySelector('[data-go]').onclick = () => goTo(s.id);
   $('#pvback').onclick = closePreview;
@@ -467,7 +468,7 @@ function openFan(k) { fanK = k; $('#fan').hidden = false; renderFan(true); }
 function renderFan(first) {
   const st = stacks[fanK]; if (!st) { closeFan(); return; }
   const f = $('#fan'), sx = first ? 0 : $('#strip')?.scrollLeft || 0, items = st.order.map(byId);
-  f.innerHTML = `<div class="fanhead"><input class="fname" id="fname" value="${esc(st.name)}" maxlength="40" aria-label="Stack name"><small>${items.length} sheets · drag to reorder · click a sheet to go to it</small></div><div class="strip" id="strip">${items.map((s, i) => `<div class="fitem" draggable="true" data-id="${s.id}">${sheet(s)}<div class="frow"><span>${i === 0 ? 'Top' : i + 1}</span><button class="btn" data-pull="${s.id}">Pull out of stack</button></div></div>`).join('')}</div><div class="fanbar"><button class="btn" id="prev">← Previous</button><button class="btn" id="next">Next →</button><button class="btn" id="fanmat" style="margin-left:auto">${fanK === matStack ? 'Let go of the focus mat' : 'Give this stack the focus mat'}</button><button class="btn" id="close">Done</button></div>`;
+  f.innerHTML = `<div class="fanhead"><input class="fname" id="fname" value="${esc(st.name)}" maxlength="40" aria-label="Stack name"><small>${items.length} sheets · drag or <kbd>Alt</kbd>+arrows to reorder · click a sheet to go to it</small></div><div class="strip" id="strip">${items.map((s, i) => `<div class="fitem" draggable="true" data-id="${s.id}">${sheet(s)}<div class="frow"><span>${i === 0 ? 'Top' : i + 1}</span><button class="btn" data-pull="${s.id}">Pull out of stack</button></div></div>`).join('')}</div><div class="fanbar"><button class="btn" id="prev">← Previous</button><button class="btn" id="next">Next →</button><button class="btn" id="fanmat" style="margin-left:auto">${fanK === matStack ? 'Let go of the focus mat' : 'Give this stack the focus mat'}</button><button class="btn" id="close">Done</button></div>`;
   const strip = $('#strip'), step = (d) => strip.scrollBy({ left: d * strip.clientWidth * 0.6, behavior: 'smooth' });
   strip.scrollLeft = sx;
   $('#prev').onclick = () => step(-1); $('#next').onclick = () => step(1); $('#close').onclick = closeFan;
@@ -493,6 +494,54 @@ document.addEventListener('keydown', (e) => {
   if (!$('#fan').hidden) { if (e.key === 'Escape') closeFan(); if (e.key === 'ArrowRight') $('#next').click(); if (e.key === 'ArrowLeft') $('#prev').click(); return; }
   if (mode === 'grid' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) $(e.key === 'ArrowRight' ? '#gnext' : '#gprev').click();
 });
+// ---------- keyboard ----------
+// Sheets and stacks take focus. Enter goes to a sheet or fans a stack out, M puts it on the mat,
+// P peeks, Delete closes, and the arrow keys move to the nearest sheet that way.
+function focusKey() {
+  const a = document.activeElement;
+  if (!a || !(view.contains(a) || $('#mat').contains(a))) return null;
+  if (a.dataset.pile) return { pile: a.dataset.pile };
+  if (a.classList.contains('sheet')) return { id: a.dataset.id, inMat: $('#mat').contains(a) };
+  return null;
+}
+function refocus(fo) {
+  const root = fo.inMat ? $('#mat') : view;
+  const el = fo.pile ? root.querySelector(`[data-pile="${CSS.escape(fo.pile)}"]`) : root.querySelector(`.sheet[data-id="${fo.id}"][tabindex="0"]`);
+  el?.focus({ preventScroll: true });
+}
+function nearest(from, key) {
+  const box = from.closest('#mat') || view;
+  const all = [...box.querySelectorAll('.pile[tabindex="0"],.sheet[tabindex="0"]')].filter((x) => x !== from && x.offsetParent);
+  const a = from.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  const dir = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[key];
+  let best = null, bd = Infinity;
+  for (const c of all) {
+    const r = c.getBoundingClientRect(), dx = r.left + r.width / 2 - ax, dy = r.top + r.height / 2 - ay;
+    const along = dx * dir[0] + dy * dir[1], across = Math.abs(dx * dir[1] + dy * dir[0]);
+    if (along <= 4) continue;
+    const d = along + across * 2;
+    if (d < bd) { bd = d; best = c; }
+  }
+  return best;
+}
+document.addEventListener('keydown', (e) => {
+  const el = e.target; if (!el.matches?.('.sheet[tabindex="0"],.pile[tabindex="0"]') || e.ctrlKey || e.metaKey) return;
+  if (el.closest('.fitem') && e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { // reorder inside a fanned stack
+    e.preventDefault(); e.stopPropagation();
+    const st = stacks[fanK], id = +el.dataset.id, i = st.order.indexOf(id), j = i + (e.key === 'ArrowRight' ? 1 : -1);
+    if (j < 0 || j >= st.order.length) return;
+    [st.order[i], st.order[j]] = [st.order[j], st.order[i]]; save(); render(); renderFan();
+    $(`#strip .sheet[data-id="${id}"]`)?.focus(); return;
+  }
+  if (e.key.startsWith('Arrow')) { const n = nearest(el, e.key); if (n) { e.preventDefault(); e.stopPropagation(); n.focus(); n.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } return; }
+  const k = e.key.toLowerCase(), pile = el.dataset.pile;
+  const press = (act) => el.querySelector(`.sheet:last-of-type [data-act="${act}"],:scope>.acts [data-act="${act}"]`)?.click();
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (pile) openFan(pile); else open(+el.dataset.id); return; }
+  if (k === 'm') { e.preventDefault(); if (pile) takeMat(pile === matStack ? null : pile); else press('mat'); return; }
+  if (k === 'p' && !pile) { e.preventDefault(); press('peek'); return; }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && !pile) { e.preventDefault(); const n = nearest(el, 'ArrowRight') || nearest(el, 'ArrowLeft'); press('close'); n?.focus(); return; }
+}, true);
+
 view.addEventListener('click', (e) => {
   const tm = e.target.closest('[data-takemat]'); if (tm) { takeMat(tm.dataset.takemat === matStack ? null : tm.dataset.takemat); return; }
   const l = e.target.closest('[data-lab]'); if (l) { startRename(l.dataset.lab); return; }
