@@ -1328,7 +1328,8 @@ api.tabs.onUpdated.addListener((id, ch) => { if (ch.title || ch.status === 'comp
     syncSoon(); });
 api.runtime.onMessage.addListener((m) => { if (m?.type === 'bite')
     syncSoon(); if (m?.type === 'open-focus')
-    askFocus(); });
+    askFocus(); if (m?.type === 'desk-open')
+    deskOpen(m); });
 api.storage.onChanged?.addListener((ch) => {
     if (ch.settings) {
         cfg = withDefaults(ch.settings.newValue);
@@ -1451,6 +1452,16 @@ function askFocus() {
     closeFan();
     openFocus();
 }
+// From the address bar ("d focus …"): run it straight away for that text.
+function focusFor(text) {
+    if (!cfg.aiOn) {
+        toast('Turn on AI in Settings (gear, top right) to use Focus.');
+        return;
+    }
+    closeFan();
+    $('#focus').hidden = false;
+    runFocus(text.slice(0, 200));
+}
 function closeFocus() { focusRun++; $('#focus').hidden = true; }
 $('#focus').addEventListener('click', (e) => { if (e.target.id === 'focus' || e.target.closest('[data-fclose]'))
     closeFocus(); });
@@ -1538,6 +1549,20 @@ function showPicks(focus, res, run) {
 }
 // ---------- search ----------
 function setQuery(v) { q = v.trim().toLowerCase(); render(); }
+// What the address bar or the toolbar asked the desk to show (see openDesk in background.ts).
+function deskOpen(o) {
+    if (o.focus === true)
+        askFocus();
+    else if (o.focus)
+        focusFor(o.focus);
+    if (o.q) {
+        $('#search').classList.add('open');
+        $('#q').value = o.q;
+        setQuery(o.q);
+    }
+    if (o.stack && stacks[o.stack])
+        openFan(o.stack);
+}
 $('#searchbtn').onclick = () => { $('#search').classList.add('open'); $('#q').focus(); };
 $('#q').oninput = (e) => setQuery(e.target.value);
 $('#q').onkeydown = (e) => {
@@ -1606,11 +1631,10 @@ async function welcome() {
 getSettings(api).then((s) => { cfg = s; applyLook(); $('#mat').classList.toggle('open', !!cfg.matOpen); })
     .then(() => sync(true))
     .then(() => {
-    const u = new URLSearchParams(location.search);
-    if (u.has('focus') || u.has('settings'))
+    const u = new URLSearchParams(location.search), f = u.get('focus');
+    if (location.search)
         history.replaceState(null, '', location.pathname);
-    if (u.has('focus'))
-        askFocus();
+    deskOpen({ focus: f === '1' ? true : f || undefined, q: u.get('q') || undefined, stack: u.get('stack') || undefined });
     if (u.has('settings') && $('#settings').hidden)
         toggleSettings();
 })

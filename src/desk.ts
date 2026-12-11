@@ -851,7 +851,7 @@ view.addEventListener('pointercancel', () => { if (drag) clearTimeout(drag.armT)
 // keep in step with the browser
 for (const ev of ['onCreated', 'onRemoved', 'onActivated', 'onMoved', 'onAttached', 'onDetached']) (api.tabs as any)[ev]?.addListener(syncSoon);
 api.tabs.onUpdated.addListener((id, ch) => { if (ch.title || ch.status === 'complete' || 'audible' in ch || ch.mutedInfo || 'discarded' in ch || ch.favIconUrl) syncSoon(); });
-api.runtime.onMessage.addListener((m) => { if (m?.type === 'bite') syncSoon(); if (m?.type === 'open-focus') askFocus(); });
+api.runtime.onMessage.addListener((m) => { if (m?.type === 'bite') syncSoon(); if (m?.type === 'open-focus') askFocus(); if (m?.type === 'desk-open') deskOpen(m); });
 
 api.storage.onChanged?.addListener((ch) => {
   if (ch.settings) { cfg = withDefaults(ch.settings.newValue); applyLook(); }
@@ -926,6 +926,11 @@ function askFocus() {
   if (!cfg.aiOn) { toast('Turn on AI in Settings (gear, top right) to use Focus.'); return; }
   closeFan(); openFocus();
 }
+// From the address bar ("d focus …"): run it straight away for that text.
+function focusFor(text: string) {
+  if (!cfg.aiOn) { toast('Turn on AI in Settings (gear, top right) to use Focus.'); return; }
+  closeFan(); $('#focus').hidden = false; runFocus(text.slice(0, 200));
+}
 function closeFocus() { focusRun++; $('#focus').hidden = true; }
 $('#focus').addEventListener('click', (e) => { if ((e.target as HTMLElement).id === 'focus' || (e.target as HTMLElement).closest<HTMLElement>('[data-fclose]')) closeFocus(); });
 $('#focus').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFocus(); });
@@ -996,6 +1001,12 @@ function showPicks(focus: string, res: FocusResult, run: number) {
 
 // ---------- search ----------
 function setQuery(v: string) { q = v.trim().toLowerCase(); render(); }
+// What the address bar or the toolbar asked the desk to show (see openDesk in background.ts).
+function deskOpen(o: { focus?: string | true; q?: string; stack?: string }) {
+  if (o.focus === true) askFocus(); else if (o.focus) focusFor(o.focus);
+  if (o.q) { $('#search').classList.add('open'); $<HTMLInputElement>('#q').value = o.q; setQuery(o.q); }
+  if (o.stack && stacks[o.stack]) openFan(o.stack);
+}
 $('#searchbtn').onclick = () => { $('#search').classList.add('open'); $('#q').focus(); };
 $('#q').oninput = (e) => setQuery((e.target as HTMLInputElement).value);
 $('#q').onkeydown = (e) => {
@@ -1040,9 +1051,9 @@ async function welcome() {
 getSettings(api).then((s) => { cfg = s; applyLook(); $('#mat').classList.toggle('open', !!cfg.matOpen); })
   .then(() => sync(true))
   .then(() => {
-    const u = new URLSearchParams(location.search);
-    if (u.has('focus') || u.has('settings')) history.replaceState(null, '', location.pathname);
-    if (u.has('focus')) askFocus();
+    const u = new URLSearchParams(location.search), f = u.get('focus');
+    if (location.search) history.replaceState(null, '', location.pathname);
+    deskOpen({ focus: f === '1' ? true : f || undefined, q: u.get('q') || undefined, stack: u.get('stack') || undefined });
     if (u.has('settings') && $('#settings').hidden) toggleSettings();
   })
   .then(() => welcome())

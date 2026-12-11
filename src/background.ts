@@ -4,6 +4,7 @@ import { getBite, putBite, deleteBite, allBites, getText, putText, deleteText, a
 import { getSettings } from './settings.js';
 import { cacheMap } from './trail.js';
 import { api } from './env.js';
+import { setupOmnibox, type DeskOpen } from './omnibox.js';
 import type { Settings } from './settings.js';
 
 type Tab = browser.tabs.Tab;
@@ -385,7 +386,7 @@ function setupMenus() {
 }
 menus?.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === 'sleep-tab') sleepTab(tab);
-  if (info.menuItemId === 'focus') openDesk(true);
+  if (info.menuItemId === 'focus') openDesk({ focus: true });
   if (info.menuItemId === 'off-mat' && tab?.id != null) { const id0 = tab.id; await markOut(id0); matUpdate((m) => m.filter((id) => id !== id0)); }
 });
 
@@ -418,22 +419,28 @@ api.tabs.onUpdated.addListener((tabId, change, tab) => {
 });
 api.tabs.onRemoved.addListener((tabId) => { deleteBite(tabId).catch(() => {}); deleteText(tabId).catch(() => {}); });
 
-// focus = true opens the desk with the "What's your focus today?" box already up.
-async function openDesk(focus = false) {
+// Opens (or switches to) the desk. focus: true shows the "What's your focus today?" box,
+// focus: 'text' runs it for that text, q searches the desk, stack fans that stack out.
+async function openDesk(o: DeskOpen = {}) {
   const url = api.runtime.getURL('desk.html');
   const existing = (await api.tabs.query({})).find((t) => (t.url || '').startsWith(url));
   if (existing) {
     await api.tabs.update(existing.id!, { active: true });
     await api.windows.update(existing.windowId!, { focused: true });
-    if (focus) api.runtime.sendMessage({ type: 'open-focus' }).catch(() => {});
+    if (o.focus || o.q || o.stack) api.runtime.sendMessage({ type: 'desk-open', ...o }).catch(() => {});
   } else {
-    await api.tabs.create({ url: focus ? url + '?focus=1' : url });
+    const p = new URLSearchParams();
+    if (o.focus) p.set('focus', o.focus === true ? '1' : o.focus);
+    if (o.q) p.set('q', o.q);
+    if (o.stack) p.set('stack', o.stack);
+    await api.tabs.create({ url: p.size ? `${url}?${p}` : url });
   }
 }
 api.action.onClicked.addListener(() => openDesk());
+setupOmnibox(openDesk);
 api.commands?.onCommand.addListener((cmd) => {
   if (cmd === 'open-desk') openDesk();
-  if (cmd === 'focus') openDesk(true);
+  if (cmd === 'focus') openDesk({ focus: true });
   if (cmd === 'sleep-mat') sleepMat();
   if (cmd === 'sleep-tab') api.tabs.query({ active: true, currentWindow: true }).then(([t]) => sleepTab(t));
 });

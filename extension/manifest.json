@@ -43,6 +43,9 @@
   "chrome_url_overrides": {
     "newtab": "newtab.html"
   },
+  "omnibox": {
+    "keyword": "d"
+  },
   "content_scripts": [
     {
       "matches": [
