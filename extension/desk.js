@@ -771,14 +771,14 @@ api.storage.local.get('focus').then((r) => (lastFocus = r?.focus?.text || '')).c
 function openFocus() {
   const f = $('#focus'); f.hidden = false;
   f.innerHTML = `<div class="fbox"><h2>What's your focus today?</h2><p class="fsub">I'll gather the sheets that go with it into one stack.</p>
-    <form id="fform"><input id="fq" class="fin" type="text" maxlength="200" placeholder="e.g. the Databricks project" autocomplete="off" aria-label="Your focus">
+    <form id="fform"><input id="fq" class="fin" type="text" maxlength="200" placeholder="e.g. planning my trip" autocomplete="off" aria-label="Your focus">
     <div class="frow"><button class="btn go" type="submit">Find my sheets</button><button class="btn" type="button" data-fclose>Cancel</button></div></form></div>`;
   const i = $('#fq'); i.value = lastFocus; i.focus(); i.select();
   $('#fform').onsubmit = (e) => { e.preventDefault(); const v = i.value.trim(); if (v) runFocus(v); };
 }
 // From the toolbar icon's menu or Alt+Shift+F.
 function askFocus() {
-  if (!cfg.aiOn) { toast('Turn on AI in Settings (gear, bottom) to use Focus.'); return; }
+  if (!cfg.aiOn) { toast('Turn on AI in Settings (gear, top right) to use Focus.'); return; }
   closeFan(); openFocus();
 }
 function closeFocus() { focusRun++; $('#focus').hidden = true; }
