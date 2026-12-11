@@ -1,4 +1,4 @@
-:root{--desk:#23392f;--desk2:#1b2e26;--acc:#ffd23f;--ink:#eef3ef;--mute:#a9bdb2;color-scheme:dark}
+:root{--desk:#23392f;--desk2:#1b2e26;--acc:#ffd23f;--ring:#e8f1ea;--ink:#eef3ef;--mute:#a9bdb2;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;min-height:100vh;background:radial-gradient(120% 70% at 30% 0%,var(--desk),var(--desk2)) fixed;color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:1080px;margin:0 auto;padding:48px 20px}
@@ -21,7 +21,7 @@ h2{font:600 13px system-ui,sans-serif;color:var(--mute);margin:28px 0 4px;text-t
 .row span{display:block;flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .row small{display:block;color:var(--mute);font-size:12px}
 .missed{border-left:3px solid var(--acc);padding-left:14px}
-a:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+a:focus-visible,button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 
 /* AI: new pages (main) and off-focus bubbles (dimmed, to the side) */
 .cols{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:40px;align-items:start}
