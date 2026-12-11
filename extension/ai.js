@@ -31,6 +31,9 @@ export function serverUrl(raw) {
 
 // path: a path on the model server, or a full URL (the search server). The access key only
 // goes to the model server's own address, never to another host.
+// A plain sentence for people, the raw server text in .detail for "Copy details".
+const fail = (msg, detail) => Object.assign(new Error(msg), { detail });
+
 async function call(path, body, timeoutMs = 60000) {
   const s = await getSettings(api);
   if (!s.aiOn) throw new Error('AI is off. Turn it on in Settings.');
@@ -58,11 +61,15 @@ async function call(path, body, timeoutMs = 60000) {
     }
     // 403 from Ollama usually means OLLAMA_ORIGINS doesn't allow extension pages
     // (or, behind a Cloudflare Tunnel, the tunnel isn't sending Host: localhost:11434).
-    if (!res.ok) throw new Error(`Server said ${res.status}${res.status === 403 ? ' (check OLLAMA_ORIGINS and the tunnel\'s Host header on the server)' : ''}: ${(await res.text().catch(() => '')).slice(0, 200)}`);
+    if (!res.ok) {
+      const raw = (await res.text().catch(() => '')).slice(0, 500);
+      throw fail(res.status === 403 ? 'Your model server refused the extension.' : 'Your model server ran into a problem.',
+        `${url}\nHTTP ${res.status}${res.status === 403 ? ' (check OLLAMA_ORIGINS and the tunnel\'s Host header on the server)' : ''}\n${raw}`);
+    }
     return { json: await res.json(), s };
   } catch (e) {
-    if (e.name === 'AbortError') throw new Error(`No answer after ${timeoutMs / 1000}s. Is the server (or SSH tunnel) running?`);
-    if (e instanceof TypeError) throw new Error(`Can't reach ${full ? new URL(url).host : base}. Is the server (or SSH tunnel) running?`);
+    if (e.name === 'AbortError') throw fail('Your model server took too long to answer.', `${url}\nNo answer after ${timeoutMs / 1000}s. Is the server (or SSH tunnel) running?`);
+    if (e instanceof TypeError) throw fail(`Can't reach ${full ? new URL(url).host : 'your model server'}. Check that it's running.`, `${url}\n${e.message}`);
     throw e;
   } finally {
     clearTimeout(timer);

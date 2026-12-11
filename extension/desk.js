@@ -1,6 +1,7 @@
 // Einstein's Desk page: your real tabs as sheets. Ported from prototype/desk.html.
 import { allBites, clearBites, allTexts, recentVisits, clearVisits } from './db.js';
 import { DEFAULTS, getSettings, saveSettings, withDefaults } from './settings.js';
+import { showError } from './errui.js';
 import { testConnection, focusStack, AI_DATA, needsDataConsent, SEARCH_DATA } from './ai.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
@@ -435,7 +436,7 @@ async function renderSettings() {
     out.textContent = 'Testing…';
     await saveSettings(api, cfg); // a field edited just before the click must be saved before ai.js reads it
     try { const r = await testConnection(); out.textContent = (r.ok ? '✓ ' : '✗ ') + r.msg; }
-    catch (e) { out.textContent = '✗ ' + e.message; }
+    catch (e) { showError(out, e, [{ label: 'Try again', run: () => $('#aitest').click() }]); }
   };
   $('#cleartrail').onclick = async () => { await clearVisits(); await api.storage.local.remove('mapCache'); toast('Cleared your trail.'); renderSettings(); };
   $('#clearpics').onclick = async () => { await clearBites(); toast('Cleared saved pictures. They come back as you visit tabs.'); sync(false); renderSettings(); };
@@ -817,7 +818,11 @@ async function runFocus(focus) {
   const sheets = S.map((s) => { const r = texts.get(s.id); return { id: s.id, t: s.t, d: s.d, text: r && r.url === s.url ? r.text : '' }; });
   let res;
   try { res = await focusStack(focus, sheets, { onStep: (m) => status(m) }); }
-  catch (e) { status(e.message, true); return; }
+  catch (e) {
+    status(e.message, true);
+    if (e.detail) { const c = document.createElement('button'); c.className = 'btn'; c.textContent = 'Copy details'; c.onclick = () => navigator.clipboard.writeText(e.detail).then(() => (c.textContent = 'Copied')); f.querySelector('.frow')?.appendChild(c); }
+    return;
+  }
   if (run !== focusRun) return;
   lastFocus = focus;
   api.storage.local.set({ focus: { text: focus, at: Date.now() } }); // for "where you left off" later
@@ -878,6 +883,11 @@ async function welcome() {
 
 getSettings(api).then((s) => { cfg = s; applyLook(); $('#mat').classList.toggle('open', !!cfg.matOpen); })
   .then(() => sync(true))
-  .then(() => { if (new URLSearchParams(location.search).has('focus')) { history.replaceState(null, '', location.pathname); askFocus(); } })
+  .then(() => {
+    const u = new URLSearchParams(location.search);
+    if (u.has('focus') || u.has('settings')) history.replaceState(null, '', location.pathname);
+    if (u.has('focus')) askFocus();
+    if (u.has('settings') && $('#settings').hidden) toggleSettings();
+  })
   .then(() => welcome())
   .then(() => api.runtime.sendMessage({ type: 'backfill' }).catch(() => {}));

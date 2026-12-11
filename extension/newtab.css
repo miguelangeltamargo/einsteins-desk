@@ -34,3 +34,5 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--ring);outline-offse
 .bubble h3{font:600 14px system-ui,sans-serif;margin:0 0 4px;color:#fff}
 .bubble .trail a{font-size:12px;padding:2px 8px}
 .bubble .row{padding:6px 4px}
+.errmsg{margin:0 0 8px}
+.errrow{display:flex;flex-wrap:wrap;gap:8px}

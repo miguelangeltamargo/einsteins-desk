@@ -1,5 +1,6 @@
 // New tab page: your trail and where it might go next. Never opens anything by itself.
 import { getSettings } from './settings.js';
+import { showError } from './errui.js';
 import { recentMap, cachedMap, cacheMap } from './trail.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
@@ -43,28 +44,38 @@ function drawAI(m, trail) {
     </div>${side}</div>`;
 }
 
+let failed = null; // the last suggestions error, if any
 async function show() {
   const cfg = await getSettings(api);
   if (!cfg.trail && !cfg.aiOn) { out.innerHTML = '<p class="sub">Turn on "Keep a trail of the pages I read" in the desk\'s settings to see your trail and the pages worth picking back up here.</p>'; return; }
   const plain = await recentMap().catch(() => null);
-  let note = '';
+  let note = ''; failed = null;
   if (cfg.aiOn) {
     // The background keeps this ready; if it hasn't yet, build it now (searching takes a few seconds).
     let m = await cachedMap().catch(() => null);
     if (m) api.runtime.sendMessage({ type: 'map-refresh' }).catch(() => {});
     else {
       out.innerHTML = `<p class="sub">${cfg.aiSearch ? 'Looking for new pages for your focus…' : 'Mapping your trail…'}</p>`;
-      try { m = await cacheMap(); } catch (e) { note = `<p class="sub err">AI suggestions are off for now: ${esc(e.message)}</p>`; }
+      try { m = await cacheMap(); } catch (e) { failed = e; note = '<div class="sub err" id="aierr"></div>'; }
     }
     if (m) { drawAI(m, plain?.trail || []); return; }
   }
   // Without AI (or if the server can't be reached): your trail and the pages you spent most time on.
   const p = plain;
-  if (!p || p.empty) { out.innerHTML = '<p class="sub">Your trail starts here. Pages you read for 20 seconds or more show up as you go.</p>' + note; return; }
+  if (!p || p.empty) { out.innerHTML = '<p class="sub">Your trail starts here. Pages you read for 20 seconds or more show up as you go.</p>' + note; wireErr(); return; }
   out.innerHTML = `
     ${p.focusText ? `<p class="focus">Focus: <b>${esc(p.focusText)}</b></p>` : ''}
     <section><h2>Your trail</h2>${trailLine(p.trail)}</section>
     ${p.cont.length ? `<section><h2>Pick up where you left off</h2><p class="sub">The pages you spent the most time on lately.</p>${p.cont.map(row).join('')}</section>` : ''}
     ${note}`;
+  wireErr();
+}
+// Suggestions failed: say so in one sentence, with Open settings, Try again and Copy details.
+function wireErr() {
+  const el = document.getElementById('aierr'); if (!el || !failed) return;
+  showError(el, failed, [
+    { label: 'Try again', run: () => { failed = null; show(); } },
+    { label: 'Open settings', run: () => api.tabs.update({ url: api.runtime.getURL('desk.html?settings=1') }) },
+  ]);
 }
 show();

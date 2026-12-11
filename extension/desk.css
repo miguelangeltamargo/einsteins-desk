@@ -303,3 +303,7 @@ body.mat-bottom #toast{bottom:64px}
 #settings .adv>summary::before{content:"▸ ";color:var(--mute)}
 #settings .adv[open]>summary::before{content:"▾ "}
 #settings .adv>summary::-webkit-details-marker{display:none}
+
+/* errors: one sentence, then actions */
+.errmsg{margin:0 0 6px;color:#ffb4a8}
+.errrow{display:flex;flex-wrap:wrap;gap:6px}
