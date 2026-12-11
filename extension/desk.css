@@ -328,3 +328,14 @@ body.mat-bottom #toast{bottom:64px}
 .fredo{margin:12px 0 0;border-top:1px solid #ffffff1f;padding-top:8px}
 .fredo>summary{cursor:pointer;color:var(--ink);font-weight:500;padding:4px 0}
 .fredo .fin{margin:8px 0 4px}
+
+/* one icon set: mat and star are SVGs; move-to-stack menu */
+.pmat{display:grid;place-items:center;padding:0}
+.pmat svg{width:15px;height:15px}
+.act.sk{opacity:0;transition:opacity var(--t1)}
+.sheet:hover .act.sk,.sheet:focus-within .act.sk,.pile:focus-visible .sheet:last-of-type .act.sk{opacity:1}
+@media(hover:none){.act.sk{opacity:1}}
+#stackmenu{position:fixed;z-index:300;min-width:200px;max-height:50vh;overflow-y:auto;background:#14211b;border:1px solid #ffffff26;border-radius:10px;padding:4px;box-shadow:0 10px 28px #0009}
+#stackmenu button{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;background:none;border:0;color:var(--ink);font:500 14px system-ui,sans-serif;padding:9px 10px;border-radius:7px;cursor:pointer;min-height:40px}
+#stackmenu button:hover,#stackmenu button:focus-visible{background:#ffffff1a;outline:none}
+#stackmenu small{color:var(--mute)}
