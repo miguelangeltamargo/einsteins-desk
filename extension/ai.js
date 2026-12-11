@@ -16,7 +16,7 @@ export const SEARCH_DATA = ['searchTerms']; // asked for separately, when "Find 
 export const hasSearchConsent = () => !needsDataConsent || api.permissions.contains({ data_collection: SEARCH_DATA }).catch(() => false);
 export const hasDataConsent = () => !needsDataConsent || api.permissions.contains({ data_collection: AI_DATA }).catch(() => false);
 
-// "ai.cloudstructured.com" → https://ai.cloudstructured.com; "localhost:11434" → http://localhost:11434.
+// "ai.example.com" → https://ai.example.com; "localhost:11434" → http://localhost:11434.
 // Plain http only for this computer and the local network, where TLS isn't set up.
 export function serverUrl(raw) {
   let u = String(raw || '').trim().replace(/\/+$/, '');
@@ -36,7 +36,7 @@ async function call(path, body, timeoutMs = 60000) {
   if (!s.aiOn) throw new Error('AI is off. Turn it on in Settings.');
   if (!(await hasDataConsent())) throw new Error('Firefox isn\'t letting the extension send page data to your model server. Turn AI off and on again in Settings to allow it.');
   const base = serverUrl(s.aiEndpoint);
-  if (!base) throw new Error('Enter the model server address in Settings, e.g. ai.cloudstructured.com');
+  if (!base) throw new Error('Enter the model server address in Settings, for example ai.example.com');
   // A server behind Cloudflare Access needs the service token on every request.
   // Ollama itself has no passwords, so this key is what keeps strangers off the GPU.
   const id = String(s.aiKeyId || '').trim(), secret = String(s.aiKeySecret || '').trim();
