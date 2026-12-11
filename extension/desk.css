@@ -319,3 +319,7 @@ body.mat-bottom #toast{bottom:64px}
 .keyrow>span{flex:1}
 .keybtn{min-width:110px;font-family:ui-monospace,monospace}
 .keybtn.rec{border-color:var(--ring);background:#ffffff26}
+
+/* AI on, but the browser dropped its OK */
+.consent{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:10px max(3vw,16px) 0;padding:10px 14px;border:1px solid #ffffff26;border-radius:12px;background:#ffffff0d}
+.consent span{flex:1 1 260px}
