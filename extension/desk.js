@@ -131,17 +131,39 @@ function layoutAll() {
   const items = [...Object.keys(stacks).map((pk) => ({ pk })), ...S.filter((s) => !s.st).sort((a, b) => b.at - a.at)];
   slots(items.length).forEach((p, i) => { const it = items[i]; if (it.pk) { stacks[it.pk].x = p[0]; stacks[it.pk].y = p[1]; } else { it.x = p[0]; it.y = p[1]; it.r = (rnd() - 0.5) * 6; } });
 }
-function spread() { stacks = {}; S.forEach((s) => (s.st = null)); layoutAll(); save(); }
+// Snapshot of stacks and sheet spots, so Spread out and Group by site can be undone.
+function snap() {
+  return { stacks: JSON.parse(JSON.stringify(stacks)), sheets: S.map((s) => [s.id, s.st, s.x, s.y, s.r]), mat: matStack };
+}
+function restore(sn) {
+  stacks = sn.stacks;
+  const m = new Map(sn.sheets.map((a) => [a[0], a]));
+  S.forEach((s) => { const a = m.get(s.id); if (a) [, s.st, s.x, s.y, s.r] = a; else s.st = null; });
+  for (const k in stacks) stacks[k].order = stacks[k].order.filter((id) => byId(id));
+  cleanStacks(); save(); render();
+  if (sn.mat && stacks[sn.mat] && matStack !== sn.mat) takeMat(sn.mat);
+}
+// Spread out unstacks everything. It can be undone, and the mat lets go if its stack is gone.
+function spread() {
+  const sn = snap(), n = Object.keys(stacks).length;
+  stacks = {}; S.forEach((s) => (s.st = null)); layoutAll(); save();
+  if (matStack) saveNow().then(() => matSend({ type: 'mat-stack', key: null }));
+  return n ? { sn, msg: `Spread out ${n} stack${n > 1 ? 's' : ''}.${sn.mat ? ' The focus mat let go of its stack.' : ''}` } : null;
+}
+// Group by site stacks only loose sheets. Stacks you made stay as they are.
 function groupBySite() {
-  stacks = {};
+  const sn = snap();
   const by = {};
-  S.forEach((s) => { s.st = null; (by[s.d] ??= []).push(s); });
+  S.filter((s) => !s.st).forEach((s) => (by[s.d] ??= []).push(s));
+  let n = 0;
   Object.entries(by).filter(([, a]) => a.length > 1).forEach(([d, a]) => {
-    const k = 'site:' + d;
-    stacks[k] = { name: d, order: a.sort((x, y) => y.at - x.at).map((s) => s.id) };
-    a.forEach((s) => (s.st = k));
+    let k = 'site:' + d;
+    if (stacks[k]) { stacks[k].order.push(...a.sort((x, y) => y.at - x.at).map((s) => s.id)); } // add to its own site stack
+    else stacks[k] = { name: d, order: a.sort((x, y) => y.at - x.at).map((s) => s.id) };
+    a.forEach((s) => (s.st = k)); n++;
   });
   layoutAll(); save();
+  return n ? { sn, msg: `Grouped loose sheets into ${n} site stack${n > 1 ? 's' : ''}. Your own stacks stayed as they were.` } : null;
 }
 function pullFromStack(s) { if (!s.st) return; const st = stacks[s.st]; st.order = st.order.filter((id) => id !== s.id); s.st = null; }
 function cleanStacks() {
@@ -197,8 +219,9 @@ function renderDesk() {
   const size = cfg.deskPan ? `width:${Math.max(view.clientWidth, maxX + 420)}px;height:${Math.max(view.clientHeight - 4, deskH, maxY + 320)}px` : `height:${Math.max(deskH, maxY + 200)}px`;
   const quote = cfg.showQuote ? '<p class="quote">“If a cluttered desk is a sign of a cluttered mind, of what, then, is an empty desk a sign?” <span>Laurence J. Peter</span></p>' : '';
   view.innerHTML = `${ess}<div id="desk" style="${size}">${piles}${loose}${S.length ? '' : '<div class="empty">No other tabs open. Open a few sites and they will land here.</div>'}${quote}</div>`;
-  $('#spread').onclick = () => { spread(); render(); };
-  $('#bysite').onclick = () => { groupBySite(); render(); };
+  const undoable = (r, none) => { render(); if (r) toast(r.msg, () => restore(r.sn)); else toast(none); };
+  $('#spread').onclick = () => undoable(spread(), 'Nothing is stacked, so it is already spread out.');
+  $('#bysite').onclick = () => undoable(groupBySite(), 'No loose sheets share a site.');
 }
 function startRename(k) {
   const lab = view.querySelector(`.lab[data-lab="${CSS.escape(k)}"]`);
