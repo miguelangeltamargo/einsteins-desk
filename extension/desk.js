@@ -194,11 +194,11 @@ const fav = (s) => (s.fav && /^(https?:|data:)/.test(s.fav) ? `<img class="fav" 
 const face = (s) => s.img
   ? `<img class="shot" src="${s.img}" alt="" decoding="async" draggable="false">`
   : `<div class="bar" style="background:${s.c}">${fav(s)}${esc(s.d)}</div><div class="in"><p class="h">${esc(s.t)}</p><p class="nopic">${s.live ? 'Visit this tab once to save its top.' : 'Asleep. Its picture appears after you visit it.'}</p></div>`;
-const essBtn = (s) => `<button class="act es ${isEss(s) ? 'on' : ''}" data-act="ess" data-id="${s.id}" aria-label="Move ${esc(s.t)} to ${isEss(s) ? 'Pinned' : 'Essentials'}" title="Move to ${isEss(s) ? 'Pinned' : 'Essentials'}">${isEss(s) ? '★' : '☆'}</button>`;
+const essBtn = (s) => `<button class="act es ${isEss(s) ? 'on' : ''}" data-act="ess" data-id="${s.id}" aria-label="Move ${esc(s.t)} to ${isEss(s) ? 'Pinned' : 'Essentials'}" data-tip="Move to ${isEss(s) ? 'Pinned' : 'Essentials'}">${isEss(s) ? '★' : '☆'}</button>`;
 const onMat = (s) => matIds.includes(s.id);
 const hit = (s) => !q || `${s.t} ${s.d} ${s.url}`.toLowerCase().includes(q);
-const matBtn = (s) => s.pinned || s.grouped ? (s.pinned ? essBtn(s) : '') : `<button class="act mt ${onMat(s) ? 'on' : ''}" data-act="mat" data-id="${s.id}" aria-label="${onMat(s) ? 'Take off' : 'Put on'} the focus mat" title="${onMat(s) ? 'On your focus mat (click to take off)' : 'Put on focus mat'}">${onMat(s) ? IC.onmat : IC.mat}</button>`;
-const acts = (s) => `<div class="acts">${matBtn(s)}<button class="act pk" data-act="peek" data-id="${s.id}" aria-label="Peek at ${esc(s.t)}" title="Peek (big preview)">${IC.peek}</button>${s.audio || s.muted ? `<button class="act snd ${s.muted ? 'off' : ''}" data-act="mute" data-id="${s.id}" aria-label="${s.muted ? 'Unmute' : 'Mute'} ${esc(s.t)}" title="${s.muted ? 'Unmute' : 'Mute'}">${s.muted ? IC.muted : IC.snd}</button>` : ''}${canSleep && s.live && !s.active ? `<button class="act zz" data-act="sleep" data-id="${s.id}" aria-label="Put ${esc(s.t)} to sleep" title="Sleep (frees its memory)">${IC.zz}</button>` : ''}<button class="act x" data-act="close" data-id="${s.id}" aria-label="Close ${esc(s.t)}" title="Close tab">${IC.x}</button></div>`;
+const matBtn = (s) => s.pinned || s.grouped ? (s.pinned ? essBtn(s) : '') : `<button class="act mt ${onMat(s) ? 'on' : ''}" data-act="mat" data-id="${s.id}" aria-label="${onMat(s) ? 'Take off' : 'Put on'} the focus mat" data-tip="${onMat(s) ? 'Take off the focus mat' : 'Put on the focus mat'} (M)">${onMat(s) ? IC.onmat : IC.mat}</button>`;
+const acts = (s) => `<div class="acts">${matBtn(s)}<button class="act pk" data-act="peek" data-id="${s.id}" aria-label="Peek at ${esc(s.t)}" data-tip="Peek (Space)">${IC.peek}</button>${s.audio || s.muted ? `<button class="act snd ${s.muted ? 'off' : ''}" data-act="mute" data-id="${s.id}" aria-label="${s.muted ? 'Unmute' : 'Mute'} ${esc(s.t)}" data-tip="${s.muted ? 'Unmute' : 'Mute'}">${s.muted ? IC.muted : IC.snd}</button>` : ''}${canSleep && s.live && !s.active ? `<button class="act zz" data-act="sleep" data-id="${s.id}" aria-label="Put ${esc(s.t)} to sleep" data-tip="Sleep (frees its memory)">${IC.zz}</button>` : ''}<button class="act x" data-act="close" data-id="${s.id}" aria-label="Close ${esc(s.t)}" data-tip="Close tab (Delete)">${IC.x}</button></div>`;
 const sheet = (s, extra = '') => `<div class="sheet ${isFresh(s) ? 'fresh' : ''} ${s.active ? 'active' : ''} ${hit(s) ? '' : 'miss'}" data-id="${s.id}" ${/tabindex/.test(extra) ? '' : `tabindex="0" role="button" aria-label="${esc(s.t)}, ${esc(s.d)}. Enter to go to it"`} ${extra}><div class="pg">${face(s)}</div><div class="cap">${s.live ? '<i class="dot" title="Loaded"></i><span class="vh">Loaded. </span>' : ''}${esc(s.t)} <small>· ${esc(s.d)} · ${ago(s)}</small></div>${acts(s)}</div>`;
 const byRecent = () => [...S].sort((a, b) => b.at - a.at);
 
@@ -225,7 +225,7 @@ function renderDesk() {
   const piles = Object.entries(stacks).map(([k, st]) => {
     const items = st.order.map(byId), shown = items.slice(0, 4).reverse(), n = shown.length;
     const found = q ? items.filter(hit).length : 0;
-    return `<div class="pile ${q && !found ? 'miss' : ''} ${k === matStack ? 'onmat' : ''}" data-pile="${esc(k)}" tabindex="0" role="button" aria-label="Stack ${esc(st.name)}, ${items.length} sheets. Enter to fan it out" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `tabindex="-1" style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${cfg.messy ? (i - n + 1) * 2.5 : 0}deg)"`)).join('')}<div class="labrow"><span class="lab" data-lab="${esc(k)}" title="Click to rename">${esc(st.name)} <small>· ${found ? found + ' found of ' : ''}${items.length}${k === matStack ? ' · on your mat' : ''}</small></span><button class="pmat ${k === matStack ? 'on' : ''}" data-takemat="${esc(k)}" title="${k === matStack ? 'Let go of the focus mat' : 'Give this stack the whole focus mat'}" aria-label="${k === matStack ? 'Let go of the focus mat' : `Give ${esc(st.name)} the whole focus mat`}">◆</button></div></div>`;
+    return `<div class="pile ${q && !found ? 'miss' : ''} ${k === matStack ? 'onmat' : ''}" data-pile="${esc(k)}" tabindex="0" role="button" aria-label="Stack ${esc(st.name)}, ${items.length} sheets. Enter to fan it out" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `tabindex="-1" style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${cfg.messy ? (i - n + 1) * 2.5 : 0}deg)"`)).join('')}<div class="labrow"><span class="lab" data-lab="${esc(k)}" title="Click to rename">${esc(st.name)} <small>· ${found ? found + ' found of ' : ''}${items.length}${k === matStack ? ' · on your mat' : ''}</small></span><button class="pmat ${k === matStack ? 'on' : ''}" data-takemat="${esc(k)}" data-tip="${k === matStack ? 'Let go of the focus mat' : 'Give this stack the whole focus mat'} (M)" aria-label="${k === matStack ? 'Let go of the focus mat' : `Give ${esc(st.name)} the whole focus mat`}">◆</button></div></div>`;
   }).join('');
   const loose = S.filter((s) => !s.st).map((s) => sheet(s, `style="left:${s.x}px;top:${s.y}px;transform:rotate(${cfg.messy ? s.r : 0}deg)"`)).join('');
   const maxY = Math.max(0, ...S.filter((s) => !s.st).map((s) => s.y), ...Object.values(stacks).map((s) => s.y));
@@ -283,7 +283,7 @@ function renderGrid() {
   const sx = $('#hs')?.scrollLeft || 0;
   view.innerHTML = `<div class="hs" id="hs">${groups.map((g) => {
     const n = g.items.length, fixed = g.key === '_pinned' || g.key === '_ess', c = fixed ? Math.min(n, fitCols()) : gcols(g.key, n);
-    return `<section class="grp ${fixed ? 'essgrp' : ''}" data-g="${esc(g.key)}"><div class="ghead">${fixed ? `<h2>${g.name}</h2>` : g.key === '_loose' ? '<h2>Loose sheets</h2>' : `<input class="gname" data-rn="${esc(g.key)}" value="${esc(g.name)}" maxlength="40" aria-label="Stack name">`}<small class="shape">${n} sheets · ${c} × ${Math.ceil(n / c)}</small>${!fixed && g.key !== '_loose' ? `<button class="pmat ${g.key === matStack ? 'on' : ''}" data-takemat="${esc(g.key)}" title="${g.key === matStack ? 'Let go of the focus mat' : 'Give this stack the whole focus mat'}">◆</button>` : ''}</div><div class="gbody"><div class="gr" style="grid-template-columns:repeat(${c},var(--cw))">${g.items.map((s) => sheet(s)).join('')}</div></div>${fixed ? '' : `<div class="rs" data-rs="${esc(g.key)}" title="Drag to change how many columns this stack uses"></div>`}</section>`;
+    return `<section class="grp ${fixed ? 'essgrp' : ''}" data-g="${esc(g.key)}"><div class="ghead">${fixed ? `<h2>${g.name}</h2>` : g.key === '_loose' ? '<h2>Loose sheets</h2>' : `<input class="gname" data-rn="${esc(g.key)}" value="${esc(g.name)}" maxlength="40" aria-label="Stack name">`}<small class="shape">${n} sheets · ${c} × ${Math.ceil(n / c)}</small>${!fixed && g.key !== '_loose' ? `<button class="pmat ${g.key === matStack ? 'on' : ''}" data-takemat="${esc(g.key)}" data-tip="${g.key === matStack ? 'Let go of the focus mat' : 'Give this stack the whole focus mat'}" aria-label="${g.key === matStack ? 'Let go of the focus mat' : `Give ${esc(g.name)} the whole focus mat`}">◆</button>` : ''}</div><div class="gbody"><div class="gr" style="grid-template-columns:repeat(${c},var(--cw))">${g.items.map((s) => sheet(s)).join('')}</div></div>${fixed ? '' : `<div class="rs" data-rs="${esc(g.key)}" title="Drag to change how many columns this stack uses"></div>`}</section>`;
   }).join('') || `<p class="nores">No sheets match "${esc(q)}".</p>`}</div>`;
   const hs = $('#hs'); hs.scrollLeft = sx;
   const step = (d) => hs.scrollBy({ left: d * hs.clientWidth * 0.7, behavior: 'smooth' });
@@ -327,10 +327,15 @@ function setMode(m) { if (m === 'desk' && mode !== 'desk') centered = false; mod
 document.querySelectorAll('.modes button').forEach((b) => (b.onclick = () => setMode(b.dataset.m)));
 
 let tt;
+// Toasts with Undo stay 10 s; any toast waits while you hover it or focus its button.
 function toast(m, undo) {
-  const t = $('#toast');
+  const t = $('#toast'), ms = undo ? 10000 : 3000;
   t.innerHTML = `<span>${esc(m)}</span>${undo ? '<button id="undo">Undo</button>' : ''}`;
-  t.hidden = false; clearTimeout(tt); tt = setTimeout(() => (t.hidden = true), undo ? 5000 : 2600);
+  t.hidden = false; clearTimeout(tt);
+  const arm = () => { clearTimeout(tt); tt = setTimeout(() => (t.hidden = true), ms); };
+  t.onpointerenter = t.onfocusin = () => clearTimeout(tt);
+  t.onpointerleave = t.onfocusout = () => { if (!t.matches(':hover') && !t.contains(document.activeElement)) arm(); };
+  arm();
   if (undo) $('#undo').onclick = () => { undo(); t.hidden = true; };
 }
 // Clicking a sheet: go straight to the tab, or show a big preview first (setting).
