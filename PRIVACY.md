@@ -1,6 +1,6 @@
 # Einstein's Desk: privacy policy
 
-_Last updated: December 10, 2026_
+_Last updated: December 11, 2026_
 
 **Einstein's Desk keeps everything on your computer. It sends nothing to us or anyone else.**
 
@@ -23,10 +23,13 @@ Pictures are deleted when you close the tab. Removing the extension deletes all 
 - **Scripting:** to check how far a page is scrolled, so the picture shows the top of the page.
 - **Storage:** to keep your desk layout and settings.
 - **Tab hiding (Firefox/Zen only):** so the tab bar shows only the tabs on your focus mat.
-- **Tab groups:** in Zen, which doesn't hide tabs, the tabs off your focus mat go into one collapsed "Desk" group instead. Only tabs the extension moved there are touched.
-- **Menus (Firefox/Zen only):** for "Sleep tab" when you right-click a tab, and "Set my focus" on the toolbar icon.
+- **Tab groups (Zen and Chrome):** where tabs can't be hidden, the tabs off your focus mat go into one collapsed "Desk" group instead. Only tabs the extension moved there are touched.
+- **Menus (Firefox/Zen) and context menus (Chrome):** for "Sleep tab" and "Move to stack" when you right-click a tab (Firefox/Zen), and "Set my focus" on the toolbar icon.
 - **History (optional, off by default):** only if you turn on history suggestions.
 - **Alarms:** while AI is on, wakes the extension every few minutes to prepare new tab suggestions. Does nothing while AI is off.
+
+## Address bar keyword
+Typing **d** and a space in the address bar suggests your open tabs, desk stacks and trail pages. The suggestions are read only from your own browser, and nothing you type there is sent anywhere.
 
 ## AI features (opt-in, in testing)
 AI features are off by default. With them off, the extension makes no network requests. If you turn them on in Settings, the extension talks only to the model server address you enter there, a server you run yourself (for example Ollama on your own computer). It never talks to us or to any AI company. The "Test connection" button sends only fixed test text. If your server sits behind Cloudflare Access, you can enter an access key (key ID and secret) in Settings. The key is stored only in your browser and sent only to that server address.
