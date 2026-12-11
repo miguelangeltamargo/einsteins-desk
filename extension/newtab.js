@@ -13,6 +13,21 @@ const fav = (x) => x.fav && /^(https?:|data:)/.test(x.fav) ? `<img src="${esc(x.
 const row = (x) => `<a class="row" href="${esc(x.url)}" data-tab="${x.tabId ?? ''}">${fav(x)}<span>${esc(x.title || x.url)}<small>${esc(x.d)} · ${tag(x)}</small></span></a>`;
 
 $('#desk').onclick = () => api.tabs.update({ url: api.runtime.getURL('desk.html') });
+$('#settings').onclick = () => api.tabs.update({ url: api.runtime.getURL('desk.html?settings=1') });
+const skeleton = (msg) => `<p class="sub" role="status">${esc(msg)}</p>${'<div class="row skel" aria-hidden="true"><i></i><span><b></b><b></b></span></div>'.repeat(3)}`;
+out.innerHTML = skeleton('Loading…');
+
+// Always first: your focus and the sheets on your focus mat.
+async function matBlock() {
+  const { mat = [], matStack = null, desk = {}, focus = null } = await api.storage.local.get(['mat', 'matStack', 'desk', 'focus']);
+  const name = (matStack && desk.stacks?.[matStack]?.name) || focus?.text || '';
+  const me = await api.tabs.getCurrent().catch(() => null);
+  const tabs = (await Promise.all(mat.slice(0, 12).map((id) => api.tabs.get(id).catch(() => null)))).filter((t) => t && t.id !== me?.id);
+  const rows = tabs.map((t) => row({ url: t.url, title: t.title, tabId: t.id, fav: t.favIconUrl, d: (() => { try { return new URL(t.url).hostname.replace(/^www\./, ''); } catch { return ''; } })(), kind: t.discarded ? 'asleep' : 'open' })).join('');
+  return `<section class="matblock">${name ? `<p class="focus">Your focus: <b>${esc(name)}</b></p>` : '<p class="focus">Your focus mat</p>'}
+    ${rows ? `<div class="matrows">${rows}</div>` : '<p class="sub">Your focus mat is empty. Put sheets on it from the desk.</p>'}</section>`;
+}
+let head = '';
 
 // Clicking an open or sleeping tab switches to it and closes this new tab.
 out.addEventListener('click', async (e) => {
@@ -37,8 +52,7 @@ function drawAI(m, trail) {
       : m.links.length ? m.links.map(link).join('') : '<p class="sub">Nothing new turned up this time. It looks again when your mat changes.</p>';
   const side = m.bubbles.length ? `<aside class="off"><h2>Off your focus</h2><p class="sub">Other paths you took lately. Not what you're on now, but here if you want them later.</p>
     ${m.bubbles.map((b) => `<div class="bubble"><h3>${esc(b.name)}</h3>${trailLine(b.trail)}${b.links.map(link).join('')}</div>`).join('')}</aside>` : '';
-  out.innerHTML = `<div class="cols"><div class="maincol">
-    ${m.focusName ? `<p class="focus">Focus: <b>${esc(m.focusName)}</b></p>` : ''}
+  out.innerHTML = `${head}<div class="cols"><div class="maincol">
     <section><h2>New for your focus</h2>${main}</section>
     ${trail.length ? `<section><h2>Your trail</h2>${trailLine(trail)}</section>` : ''}
     </div>${side}</div>`;
@@ -47,7 +61,8 @@ function drawAI(m, trail) {
 let failed = null; // the last suggestions error, if any
 async function show() {
   const cfg = await getSettings(api);
-  if (!cfg.trail && !cfg.aiOn) { out.innerHTML = '<p class="sub">Turn on "Keep a trail of the pages I read" in the desk\'s settings to see your trail and the pages worth picking back up here.</p>'; return; }
+  head = await matBlock().catch(() => '');
+  if (!cfg.trail && !cfg.aiOn) { out.innerHTML = head + '<p class="sub">Turn on "Keep a trail of the pages I read" in the desk\'s settings to see your trail and the pages worth picking back up here.</p>'; return; }
   const plain = await recentMap().catch(() => null);
   let note = ''; failed = null;
   if (cfg.aiOn) {
@@ -55,16 +70,15 @@ async function show() {
     let m = await cachedMap().catch(() => null);
     if (m) api.runtime.sendMessage({ type: 'map-refresh' }).catch(() => {});
     else {
-      out.innerHTML = `<p class="sub">${cfg.aiSearch ? 'Looking for new pages for your focus…' : 'Mapping your trail…'}</p>`;
+      out.innerHTML = head + skeleton(cfg.aiSearch ? 'Looking for new pages for your focus…' : 'Mapping your trail…');
       try { m = await cacheMap(); } catch (e) { failed = e; note = '<div class="sub err" id="aierr"></div>'; }
     }
     if (m) { drawAI(m, plain?.trail || []); return; }
   }
   // Without AI (or if the server can't be reached): your trail and the pages you spent most time on.
   const p = plain;
-  if (!p || p.empty) { out.innerHTML = '<p class="sub">Your trail starts here. Pages you read for 20 seconds or more show up as you go.</p>' + note; wireErr(); return; }
-  out.innerHTML = `
-    ${p.focusText ? `<p class="focus">Focus: <b>${esc(p.focusText)}</b></p>` : ''}
+  if (!p || p.empty) { out.innerHTML = head + '<p class="sub">Your trail starts here. Pages you read for 20 seconds or more show up as you go.</p>' + note; wireErr(); return; }
+  out.innerHTML = `${head}
     <section><h2>Your trail</h2>${trailLine(p.trail)}</section>
     ${p.cont.length ? `<section><h2>Pick up where you left off</h2><p class="sub">The pages you spent the most time on lately.</p>${p.cont.map(row).join('')}</section>` : ''}
     ${note}`;

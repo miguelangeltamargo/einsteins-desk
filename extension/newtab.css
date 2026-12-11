@@ -28,11 +28,21 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--ring);outline-offse
 .cols:not(:has(.off)){grid-template-columns:minmax(0,1fr)}
 @media(max-width:860px){.cols{grid-template-columns:1fr}}
 .row.new small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.off{opacity:.5;transition:opacity .2s;border-left:1px solid #ffffff1f;padding-left:24px}
-.off:hover,.off:focus-within{opacity:1}
+.off{border-left:1px solid #ffffff1f;padding-left:24px}
+.off .row,.off .bubble h3,.off .trail a{color:var(--mute)} /* dimmed with a muted color, still readable */
+.off .row:hover,.off .row:focus-visible,.off .trail a:hover{color:var(--ink)}
 .bubble{background:#ffffff08;border:1px solid #ffffff14;border-radius:14px;padding:10px 12px;margin:12px 0}
 .bubble h3{font:600 14px system-ui,sans-serif;margin:0 0 4px;color:#fff}
 .bubble .trail a{font-size:12px;padding:2px 8px}
 .bubble .row{padding:6px 4px}
 .errmsg{margin:0 0 8px}
 .errrow{display:flex;flex-wrap:wrap;gap:8px}
+
+.hbtns{display:flex;gap:8px}
+.matblock{margin-bottom:8px}
+.matrows{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:2px 12px;margin-top:6px}
+/* loading skeleton */
+.skel i{background:#ffffff14}
+.skel span b{display:block;height:10px;border-radius:5px;background:#ffffff14;margin:4px 0;width:70%}
+.skel span b+b{width:40%;height:8px}
+@media (prefers-reduced-motion:no-preference){.skel{animation:pulse 1.2s ease-in-out infinite alternate}@keyframes pulse{to{opacity:.55}}}
