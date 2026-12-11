@@ -21,7 +21,7 @@ let drag = null, needSync = false, seed = 7, matIds = [], matStack = null, q = '
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 let ES = []; // pinned tabs (Zen Essentials + Pinned): never on the desk itself
 let earlierOut = new Set(); // sheets you pulled out of the Earlier stack stay out
-let pinOpen = false;
+let pinOpen = false, deskOff = 0, panShift = 0, centered = false; // pan mode: left room before the desk's 0 point
 let essSites = []; // sites you marked as Essentials (the tabs API can't tell them from Pinned)
 const isEss = (s) => essSites.includes(s.d);
 const byId = (id) => S.find((s) => s.id == id) ?? ES.find((s) => s.id == id);
@@ -211,7 +211,8 @@ function render() {
   mode === 'desk' ? renderDesk() : renderGrid();
   if (cfg.aiOn) { tools.insertAdjacentHTML('afterbegin', '<button class="btn go" id="focusbtn" title="Gather the sheets for what you\'re working on into one stack">✦ Focus</button>'); $('#focusbtn').onclick = openFocus; }
   view.querySelectorAll('.grp').forEach((g) => { if (tops[g.dataset.g]) g.querySelector('.gbody').scrollTop = tops[g.dataset.g]; });
-  scrollTo(scrollX, wy); view.scrollLeft = vx; view.scrollTop = vy;
+  scrollTo(scrollX, wy); view.scrollLeft = vx + panShift; view.scrollTop = vy; panShift = 0;
+  if (mode === 'desk' && cfg.deskPan && !centered && S.length) { centered = true; view.scrollLeft = deskOff; } // open in the top middle
   renderMat();
   if (fo) refocus(fo);
   if (pendingRename && mode === 'desk') { const k = pendingRename; pendingRename = null; startRename(k); }
@@ -232,9 +233,16 @@ function renderDesk() {
     : `<details class="essline" ${pinOpen ? 'open' : ''}><summary><b>Essentials and pinned</b> <small>${ES.length}</small><span class="essicons">${icons}</span></summary>${boxes}</details>`;
   // Spread-out desk: starts the size of the screen, grows (with room to spare) as sheets reach its edges.
   const maxX = Math.max(0, ...S.filter((s) => !s.st).map((s) => s.x), ...Object.values(stacks).map((s) => s.x));
-  const size = cfg.deskPan ? `width:${Math.max(view.clientWidth, maxX + 420)}px;height:${Math.max(view.clientHeight - 4, deskH, maxY + 320)}px` : `height:${Math.max(deskH, maxY + 200)}px`;
+  // In pan mode there's a screen's worth of desk on each side, and the page opens in the top middle.
+  const vw = view.clientWidth, minX = Math.min(0, ...S.filter((s) => !s.st).map((s) => s.x), ...Object.values(stacks).map((s) => s.x));
+  const off = cfg.deskPan ? Math.max(vw, 200 - minX) : 0;
+  const size = cfg.deskPan ? `width:${Math.max(vw * 2, maxX + 420)}px;height:${Math.max(view.clientHeight - 4, deskH, maxY + 320)}px` : `height:${Math.max(deskH, maxY + 200)}px`;
   const quote = cfg.showQuote ? '<p class="quote">“If a cluttered desk is a sign of a cluttered mind, of what, then, is an empty desk a sign?” <span>Laurence J. Peter</span></p>' : '';
-  view.innerHTML = `${ess}<div id="desk" style="${size}">${piles}${loose}${S.length ? '' : '<div class="empty">No other tabs open. Open a few sites and they will land here.</div>'}${quote}</div>`;
+  const deskHtml = `<div id="desk" style="${size}">${piles}${loose}${S.length ? '' : '<div class="empty">No other tabs open. Open a few sites and they will land here.</div>'}${quote}</div>`;
+  view.innerHTML = cfg.deskPan
+    ? `<div class="panwrap"><div class="panfix" style="width:${vw}px">${ess}</div><div class="deskwrap" style="padding-left:${off}px">${deskHtml}</div></div>`
+    : `${ess}${deskHtml}`;
+  panShift = cfg.deskPan ? off - deskOff : 0; deskOff = off;
   view.querySelector('.essline')?.addEventListener('toggle', (e) => (pinOpen = e.target.open));
   const undoable = (r, none) => { render(); if (r) toast(r.msg, () => restore(r.sn)); else toast(none); };
   $('#spread').onclick = () => undoable(spread(), 'Nothing is stacked, so it is already spread out.');
@@ -313,7 +321,7 @@ function flip(box, change) {
 view.addEventListener('change', (e) => { const k = e.target.dataset.rn; if (k) rename(k, e.target.value); });
 view.addEventListener('keydown', (e) => { if (e.target.dataset.rn && e.key === 'Enter') e.target.blur(); });
 
-function setMode(m) { mode = m; render(); }
+function setMode(m) { if (m === 'desk' && mode !== 'desk') centered = false; mode = m; render(); }
 document.querySelectorAll('.modes button').forEach((b) => (b.onclick = () => setMode(b.dataset.m)));
 
 let tt;
@@ -359,7 +367,7 @@ async function renderSettings() {
     <section class="sg"><h3>Desk</h3>
     ${rad('clickAction', 'open', 'Clicking a sheet goes straight to the tab')}
     ${rad('clickAction', 'preview', 'Clicking a sheet peeks first', 'Shows it big with a "Go to tab" button. Every sheet also has a peek (eye) button for this.')}
-    ${chk('deskPan', 'Spread-out desk', 'Move around the desk in every direction: scroll, Shift + scroll, or drag an empty spot. It starts the size of your screen and grows as it fills up.')}
+    ${chk('deskPan', 'Spread-out desk', 'Move around the desk in every direction: scroll, Shift + scroll, or drag an empty spot. It opens in the top middle, with room on every side, and grows as it fills up.')}
     ${grad('deskC1', 'deskC2', 'Desk color')}
     ${chk('showTitle', 'Show the title')}
     ${chk('showHelp', 'Show tips next to the buttons')}
@@ -618,7 +626,7 @@ view.addEventListener('pointerdown', (e) => {
   if (mode !== 'desk' || e.button > 0 || e.target.closest('.acts,.lab,.pmat,input')) return;
   const hit = e.target.closest('#desk>.sheet,#desk>.pile');
   if (!hit) { // spread-out desk: drag an empty spot to move around
-    if (!cfg.deskPan || !e.target.closest('#desk')) return;
+    if (!cfg.deskPan || !e.target.closest('#desk,.deskwrap')) return;
     const x0 = e.clientX, y0 = e.clientY, l0 = view.scrollLeft, t0 = view.scrollTop;
     document.body.classList.add('panning');
     const mv = (ev) => { view.scrollLeft = l0 - (ev.clientX - x0); view.scrollTop = t0 - (ev.clientY - y0); };
