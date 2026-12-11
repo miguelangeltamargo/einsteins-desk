@@ -6,6 +6,7 @@ A browser extension that shows open tabs as sheets of paper on a desk instead of
 - `src/*.ts`: the extension's code, in TypeScript. `tsc` compiles each file 1:1 into `extension/*.js` (readable, comments kept, no bundler). **Edit `src/`, never `extension/*.js`**, then run `npm run build`. The compiled JS is checked in so the extension loads without a build. `src/env.ts` holds the shared `api`, `esc()` and `$()`.
 - `extension/`: Manifest V3, one codebase for **Zen/Firefox, Safari, Chrome** (test in that order).
   - `background.js`: captures each tab's "bite" (top of the page) and owns the **focus mat** (`mat` in storage: up to N tab ids, most recent first; on Firefox/Zen the tab bar shows only the mat via `tabs.hide`). The desk page changes the mat only by messaging the background (`mat-add`, `mat-remove`, `mat-sleep`).
+  - `tokens.css`: the shared design tokens (type, corners, hairlines, brand colors), kept in step with the website's `site.css`. `desk.css` and `newtab.css` `@import` it; use its variables instead of new hex values.
   - `desk.html/.css/.js`: the desk + grid page. `settings.js`: shared settings and defaults. `db.js`: IndexedDB store for bites.
   - `*.js`: compiled from `src/` (see above). `core.wasm`: built from `core/`, checked in so the extension loads without a build.
 - `core/`: Rust → `wasm32-unknown-unknown`, **no dependencies, no wasm-bindgen**. Raw exports: `alloc`, `dealloc`, `downscale`, `dhash`, `hamming`.

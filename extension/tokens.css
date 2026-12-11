@@ -1,0 +1,47 @@
+/* Einstein's Desk design tokens. Shared by the desk and the new tab page, and kept in step with
+   the website (cloudstructured.com/einsteinsdesk, site.css): system type with tight headings,
+   8 px corners, hairline borders, one quiet button shape, felt green, pencil yellow used sparingly.
+   Pages sit on the desk color (--desk, --desk2: the user's "Desk color" setting), so every
+   surface here is a neutral white or black tint over it, never a fixed green. */
+:root{
+  /* type: the site's stack, no web fonts */
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  --fs-xs:12px; --fs-s:13px; --fs-m:14px; --fs-b:15px; --fs-l:17px; --fs-xl:22px; --fs-2xl:28px;
+  --track-h:-.022em; /* headings, as on the site */
+  --track-t:-.01em;  /* titles and labels */
+
+  /* shape */
+  --r-xs:4px; --r-s:6px; --r:8px; --r-l:12px; --r-xl:16px;
+  --ctl:34px;        /* buttons and fields in toolbars */
+  --ctl-s:28px;      /* small buttons */
+
+  /* brand colors, same values as the site */
+  --felt:#23392f; --felt-hi:#2e4a3d; --pencil:#f2c84b; --pencil-hi:#f6d672;
+  --desk:#23392f; --desk2:#1b2e26; /* defaults; the pages set these from settings */
+
+  /* text on the desk */
+  --ink:#f4f6f5;
+  --ink2:rgb(244 246 245/.76);
+  --muted:rgb(244 246 245/.56);
+  --on-light:#161a18; /* the site's ink, for text on white or yellow */
+
+  /* hairlines and fills over the desk */
+  --line:rgb(255 255 255/.09);
+  --line2:rgb(255 255 255/.15);
+  --line3:rgb(255 255 255/.24);
+  --fill:rgb(255 255 255/.05);
+  --fill2:rgb(255 255 255/.09);
+  --fill3:rgb(255 255 255/.14);
+
+  /* raised surfaces (drawers, dialogs, menus) follow the desk color, a step darker */
+  --panel:color-mix(in srgb,var(--desk2) 58%,#0a0d0c);
+  --field:rgb(0 0 0/.22);
+  --scrim:rgb(7 10 9/.94);
+  --pop:0 0 0 1px rgb(0 0 0/.25),0 2px 4px rgb(0 0 0/.12),0 24px 64px -16px rgb(0 0 0/.55);
+
+  --err:#ffb4a8;
+  --ring:rgb(255 255 255/.85);
+  --t1:150ms; --t2:200ms; --t3:300ms; --ease:cubic-bezier(.2,.8,.2,1);
+  color-scheme:dark;
+}
