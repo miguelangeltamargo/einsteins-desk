@@ -33,7 +33,7 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
 - [ ] **Blank empty tab in Zen's tab list:** likely a Zen folder or split view whose tabs we hid (the group box stays). Fixed by leaving grouped tabs alone; confirm in Zen.
 - [ ] Sleep button on Zen's tab itself: extensions can't touch the tab bar. Possible later as an optional Zen mod (Sine / userChrome.js) that calls the extension.
 - [x] Icons; per-browser builds (`./build.sh` → dist/); privacy policy; publishing guide in docs/store.md
-- [ ] Publish: AMO self-distributed first, then listings. Needs a public privacy policy URL, screenshots, Xcode for Safari
+- [ ] Publish: AMO self-distributed first, then listings (Firefox → Chrome → Safari). Usable by everyone without AI first. Listing needs: a public privacy policy URL, a support email, screenshots, Xcode for the Safari port.
 - [ ] **Local stats (opt-in, nothing leaves the machine).** A "Stats" section in Settings with export (JSON) and delete.
   - Performance: picture save time and size, total storage, desk load time with N tabs
   - Usage: mat adds, Sleep all, searches, stacks made, going to tabs from the desk vs. the tab bar
@@ -48,8 +48,50 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
 - [ ] **Expand a sheet on the desk.** Drag a corner or press a button to make a sheet bigger and *live* right on the desk, so several sites can run side by side without split view. Research: most sites block being embedded (X-Frame-Options/CSP), so this may need header rules (declarativeNetRequest) or the browser's own split view.
 - [ ] **Low-memory "background" mode for a tab.** Not asleep: keeps basics running (e.g. music keeps playing) but uses less memory. Research what each browser allows (throttling, freezing, discarding all but audio).
 - [ ] **AI integration: see [docs/how-to-integrate-ai.md](docs/how-to-integrate-ai.md) and the flow diagrams in [docs/ai-architecture.md](docs/ai-architecture.md).** Model host = the GTX 1080 PC over Cloudflare WARP (setup in the `cloudfoundations` project); the Mac only builds and tests. Build step 1 = focus prompt that gathers related sheets into a stack.
+  - [x] `extension/ai.js` (`chat()`, `embed()`, `testConnection()`), AI settings (off by default, endpoint + model names) and a Test connection button. Tested against Ollama on the Windows PC through an SSH tunnel (`ssh -N -L 11434:127.0.0.1:11434 <pc>`).
+  - [x] Access key (Cloudflare Access service token) in AI settings, sent as `CF-Access-Client-Id/Secret`. Model server reachable at `https://ai.cloudstructured.com` without the SSH tunnel; Ollama starts at boot on the PC.
+  - [x] Build step 1: focus prompt (✦ Focus button when AI is on). Page snippets (`texts` store, AI only) → embeddings rank sheets → chat model keeps/drops the top 24 and names the stack → you tick sheets in/out → new stack + top sheets on the mat. Last focus saved in `focus` for the recap step.
+  - [x] A stack can own the focus mat (`matStack`): mat = that stack only, no size limit, no refill from recent tabs; sheets added to the mat join the stack. Focus stacks take the mat automatically. Shift+drag a stack onto the mat, or the button in the stack view. "Let go of the mat" goes back to normal.
+  - [x] Focus from anywhere: Alt+Shift+F, or right-click the toolbar icon → "Set my focus…" (Firefox/Zen).
+  - [x] Feedback batch (Dec 10): settings grouped by feature with a sticky header, click outside closes; mat along the bottom (or left, setting) with its own gradient; spread-out desk you can pan, growing as it fills (setting); desk gradient; ◆ button on every stack gives it the whole mat; Laurence J. Peter quote; mat refills the moment a tab closes.
+  - [ ] Step 2: visit log + "where you left off" recap.
+  - [x] Thought map v1: trail logging (pages read 20 s+, from/via, capped at 2,000, AI only) + new tab page (trail, Continue along your direction, You might have missed via MMR). History is an optional permission, off by default.
+  - [ ] Check whether Zen/Firefox fills `referringVisitId` in history visits; if so, use it to rebuild trails from history.
+  - [ ] A visual map of the trail on the desk.
+  - [x] Background map: every 5 min and after each read, new visits go to the GPU in one batch for embeddings; suggestions are cached so a new tab opens instantly.
+  - [x] Decision (Dec 10): for the beta the trail stays in the browser; the GPU only computes embeddings. Sync across devices comes soon after, as end-to-end encrypted sync (see **Secure sync** below).
+  - [x] New tab = **new pages for your focus** (opt-in web search via SearXNG on the PC): model writes queries from the mat → search → drop seen pages → embeddings re-rank (MMR, max 2 per site). **Off your focus** bubbles: recent off-topic reading clustered into named topics, dimmed to the side, 1–2 new links each. Searches only when the mat changes (min 3 min) or every 30 min.
+  - [ ] Chrome: "Set my focus…" on the toolbar icon (Chrome uses `contextMenus`, not `menus`).
 - [ ] FigJam board of the AI flows (needs the Figma connector)
 - [ ] **AI summaries** (opt-in, part of full mode). A short summary per sheet and per stack ("what was I doing here?"). Could also produce a lighter text "render" of a sheet that needs less memory than an image. Decide: on-device model vs API, privacy, cost, memory.
 - [ ] **Memory deep dive (Rust).** Beyond sleeping tabs + tiny bites: cache format, decoding only what's on screen, how aggressively to sleep tabs.
-- [ ] **Appearance customization.** Desk colors, sheet style, and so on.
+- [ ] **Appearance customization.** Desk and mat gradients are done; still to come: sheet style, and so on.
 - [ ] Maybe redesign the stack view (currently one long sideways row).
+
+## Fidget toys (roadmap, not started)
+Little things on the desk to play with while thinking. Each one optional, off by default, and cheap on memory (CSS/canvas, no heavy assets).
+- [ ] Spinning globe: drag to spin, it slows down on its own.
+- [ ] Newton's cradle: drag an end ball up, let go, and it clacks back and forth.
+- [ ] Gyroscope / fidget spinner with selectable skins.
+- [ ] Einstein bobblehead sticking out his tongue: nudge it and it wobbles.
+- [ ] More ideas to come.
+
+## Secure sync (soon after the beta)
+Your trail and map on every device, without the server ever being able to read them. This is **end-to-end encrypted sync**, not federated learning.
+- [ ] **GPU forgets text:** the model server computes embeddings and drops the page text right away. No logs of request bodies.
+- [ ] **Encrypt in the browser:** the trail, page snippets and embeddings are encrypted on the device before upload, with a key that only exists on your devices (e.g. derived from a passphrase with a slow KDF like Argon2/PBKDF2, or a device key shared by QR code).
+- [ ] **Embeddings count as private data.** They can often be turned back into roughly the original text, so they are encrypted like everything else, never uploaded in the clear.
+- [ ] **Server = encrypted mailbox:** stores and relays only ciphertext blobs (per user, versioned) between devices. Even if it's hacked, it can't read them.
+- [ ] **Map math stays on the device** after decrypting (it's cheap: vectors are 256 numbers each). The GPU only ever sees text that needs embedding, one batch at a time.
+- [ ] **Paid tier ties:** user accounts, key recovery (recovery code; lose passphrase + code = data gone, said plainly), "delete everything" that wipes the server copy, export.
+- [ ] Privacy policy and store forms updated before it ships.
+
+## Model server
+- [x] Ollama on the Windows PC (GTX 1080, CUDA), qwen3.5:4b + qwen3-embedding:0.6b, starts at boot, behind Cloudflare Access at `ai.cloudstructured.com`.
+- [ ] Move the model server to Ubuntu Server (dual boot) at the very end. Scripts in `server/` on the old `claude/llm-server-dual-boot-setup-b12a09` worktree.
+
+## Business (after the free version ships)
+- [ ] **Stronger UX/UI concept** before marketing to people with ADHD.
+- [ ] **Paid hosted AI server** people can buy: a gateway that checks keys, per-user accounts, billing. Until then: one Cloudflare Access service token per beta tester.
+- [ ] Revisit **federated learning** only for the paid, many-user version (learning from everyone's trails without collecting them centrally). Not needed for one user and one server.
+

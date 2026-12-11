@@ -21,10 +21,11 @@
 <div class="surface" id="view"></div>
 <p class="note">Green dot = loaded tab. No dot = asleep (keeps only its saved top). Yellow speaker = playing sound. Moon = put to sleep. Alt+Shift+D opens the desk.</p>
 <aside id="mat" aria-label="Focus mat"></aside>
-<aside id="settings" hidden aria-label="Settings"></aside>
-<div id="pv" hidden></div>
-<div id="fan" hidden></div>
-<div id="toast" hidden></div>
+<aside id="settings" hidden role="dialog" aria-modal="true" aria-label="Settings"></aside>
+<div id="pv" hidden role="dialog" aria-modal="true" aria-label="Peek"></div>
+<div id="focus" hidden role="dialog" aria-modal="true" aria-label="Set your focus"></div>
+<div id="fan" hidden role="dialog" aria-modal="true" aria-label="Stack"></div>
+<div id="toast" hidden role="status" aria-live="polite"></div>
 <script type="module" src="desk.js"></script>
 </body>
 </html>

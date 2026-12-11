@@ -12,13 +12,18 @@
   },
   "permissions": [
     "tabs",
+    "tabGroups",
     "storage",
     "scripting",
     "tabHide",
-    "menus"
+    "menus",
+    "alarms"
   ],
   "host_permissions": [
     "<all_urls>"
+  ],
+  "optional_permissions": [
+    "history"
   ],
   "background": {
     "service_worker": "background.js",
@@ -35,12 +40,32 @@
       "48": "icons/icon-48.png"
     }
   },
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://cloudstructured.com/einsteinsdesk/claim/*"
+      ],
+      "js": [
+        "claim.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
   "commands": {
     "open-desk": {
       "suggested_key": {
         "default": "Alt+Shift+D"
       },
       "description": "Open the desk"
+    },
+    "focus": {
+      "suggested_key": {
+        "default": "Alt+Shift+F"
+      },
+      "description": "Set your focus: gather the tabs for what you're working on into a stack (AI)"
     },
     "sleep-mat": {
       "suggested_key": {
@@ -65,6 +90,11 @@
       "data_collection_permissions": {
         "required": [
           "none"
+        ],
+        "optional": [
+          "websiteContent",
+          "browsingActivity",
+          "searchTerms"
         ]
       }
     }
