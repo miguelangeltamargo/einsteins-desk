@@ -205,7 +205,18 @@ const canHide = typeof api.tabs.hide === 'function';
 const deskUrl = () => api.runtime.getURL('desk.html');
 // Tabs inside a Zen folder or split view are left alone: hiding them leaves an empty box
 // (the group container) in Zen's tab bar.
-const grouped = (t) => t.groupId != null && t.groupId !== -1;
+// Our own "Desk" folders (one per window) don't count: they're where off-mat tabs wait in Zen.
+let deskGroups = new Set();
+const groupsReady = api.storage.local.get('deskGroups').then((r) => { for (const id of r.deskGroups || []) deskGroups.add(id); }, () => {});
+const grouped = (t) => t.groupId != null && t.groupId !== -1 && !deskGroups.has(t.groupId);
+// Zen's sidebar draws hidden tabs anyway, so there the off-mat tabs go into a collapsed
+// "Desk" folder instead (a tab group, which Zen shows as a folder).
+let isZen = null;
+async function tuckMode(cfg) {
+  if (cfg.tabBarHow === 'hide' || cfg.tabBarHow === 'folder') return cfg.tabBarHow;
+  if (isZen === null) isZen = /zen/i.test((await api.runtime.getBrowserInfo?.().catch(() => null))?.name || '');
+  return isZen && api.tabs.group && api.tabGroups ? 'folder' : 'hide';
+}
 const matEligible = (t) => t && !t.pinned && !grouped(t) && t.url !== deskUrl();
 let matQ = Promise.resolve();
 
@@ -226,6 +237,7 @@ async function stackMat(key, tabs, cfg) {
 // which kept the mat from refilling until the next tab switch.
 function matUpdate(change, gone) {
   matQ = matQ.then(async () => {
+    await groupsReady;
     const cfg = await getSettings(api);
     const tabs = (await api.tabs.query({})).filter((t) => t.id !== gone);
     const alive = new Map(tabs.map((t) => [t.id, t]));
@@ -264,6 +276,8 @@ async function markOut(id, out = true) {
 
 async function applyHide(mat, tabs, cfg) {
   if (!canHide) return;
+  if ((await tuckMode(cfg)) === 'folder') return applyFolder(mat, tabs, cfg);
+  await untuckAll(tabs);
   const { peekHidden = [] } = await api.storage.local.get('peekHidden');
   const ours = new Set(peekHidden.filter((id) => tabs.some((t) => t.id === id)));
   const keepSet = new Set(mat);
@@ -278,6 +292,40 @@ async function applyHide(mat, tabs, cfg) {
   if (show.length) { await api.tabs.show(show).catch(() => {}); show.forEach((id) => ours.delete(id)); }
   if (hide.length) { const done = await api.tabs.hide(hide).catch(() => []); (done || []).forEach((id) => ours.add(id)); }
   await api.storage.local.set({ peekHidden: [...ours] });
+}
+
+// Folder mode: off-mat tabs go into a collapsed "Desk" folder per window; mat tabs come out.
+async function applyFolder(mat, tabs, cfg) {
+  const { peekHidden = [] } = await api.storage.local.get('peekHidden');
+  if (peekHidden.length) { await api.tabs.show(peekHidden).catch(() => {}); await api.storage.local.set({ peekHidden: [] }); }
+  const keepSet = new Set(mat), byWin = new Map();
+  for (const t of tabs) {
+    if (t.pinned || grouped(t) || t.url === deskUrl()) continue; // user folders, split views, pinned: left alone
+    const keep = !cfg.matOnlyTabs || keepSet.has(t.id) || t.active || t.audible;
+    const w = byWin.get(t.windowId) || byWin.set(t.windowId, { tuck: [], out: [] }).get(t.windowId);
+    const inDesk = deskGroups.has(t.groupId);
+    if (!keep && !inDesk) w.tuck.push(t.id);
+    if (keep && inDesk) w.out.push(t.id);
+  }
+  const groups = await api.tabGroups.query({}).catch(() => []);
+  const live = new Map(groups.filter((g) => deskGroups.has(g.id)).map((g) => [g.windowId, g.id]));
+  for (const [win, w] of byWin) {
+    if (w.out.length) await api.tabs.ungroup(w.out).catch(() => {});
+    if (!w.tuck.length) continue;
+    const gid = await api.tabs.group(live.has(win) ? { tabIds: w.tuck, groupId: live.get(win) } : { tabIds: w.tuck, createProperties: { windowId: win } }).catch((e) => { console.warn('desk folder', e); return null; });
+    if (gid == null) continue;
+    if (!live.has(win)) { live.set(win, gid); await api.tabGroups.update(gid, { title: 'Desk', color: 'green' }).catch(() => {}); }
+    await api.tabGroups.update(gid, { collapsed: true }).catch(() => {});
+  }
+  deskGroups = new Set(live.values());
+  await api.storage.local.set({ deskGroups: [...deskGroups] });
+}
+// Back to plain hiding (or tucking turned off): empty our folders.
+async function untuckAll(tabs) {
+  if (!deskGroups.size || !api.tabs.ungroup) return;
+  const ids = tabs.filter((t) => deskGroups.has(t.groupId)).map((t) => t.id);
+  if (ids.length) await api.tabs.ungroup(ids).catch(() => {});
+  deskGroups = new Set(); await api.storage.local.set({ deskGroups: [] });
 }
 
 // Sleep everything on the mat except the tab you're on. Sleeping sends a tab back to the

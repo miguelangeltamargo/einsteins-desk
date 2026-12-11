@@ -12,6 +12,7 @@
   },
   "permissions": [
     "tabs",
+    "tabGroups",
     "storage",
     "scripting",
     "tabHide",
