@@ -323,3 +323,8 @@ body.mat-bottom #toast{bottom:64px}
 /* AI on, but the browser dropped its OK */
 .consent{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:10px max(3vw,16px) 0;padding:10px 14px;border:1px solid #ffffff26;border-radius:12px;background:#ffffff0d}
 .consent span{flex:1 1 260px}
+
+/* focus: try again with a detail */
+.fredo{margin:12px 0 0;border-top:1px solid #ffffff1f;padding-top:8px}
+.fredo>summary{cursor:pointer;color:var(--ink);font-weight:500;padding:4px 0}
+.fredo .fin{margin:8px 0 4px}
