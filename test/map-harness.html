@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trail map harness</title>
+<!-- Dev only: runs extension/map.html against a fake browser API and a made-up week of reading.
+     Serve the repo root (python3 -m http.server 8765) and open /test/map-harness.html
+     ?ai=0 leaves out the vectors, so the map groups by site like it does with AI off. -->
+<link rel="stylesheet" href="../extension/map.css">
+<script>
+{
+  const ev = () => ({ addListener() {} }), ai = new URLSearchParams(location.search).get('ai') !== '0';
+  const store = { settings: { aiOn: ai }, mapCache: { bubbles: [{ name: 'Lisbon trip', trail: [{ url: 'https://wander.travel/lisbon' }] }, { name: 'Focus research', trail: [{ url: 'https://mindjournal.org/wm' }] }] } };
+  window.chrome = {
+    tabs: { query: async () => [], create: async (p) => console.log('create', p.url), update: async () => {}, getCurrent: async () => ({ id: 1 }) },
+    windows: { update: async () => {} },
+    storage: { local: { get: async (k) => Object.fromEntries([].concat(k).map((x) => [x, store[x]])), set: async (o) => Object.assign(store, o) }, onChanged: ev() },
+    runtime: { getURL: (p) => '/extension/' + p, getManifest: () => ({ version: 'dev' }), onMessage: ev(), sendMessage: async () => {} },
+  };
+  window.__ai = ai;
+}
+</script>
+</head>
+<body>
+<header>
+  <div class="brand"><h1>Trail map</h1><p id="count"></p></div>
+  <div class="ctrls">
+    <div class="seg" role="group" aria-label="Time"><button data-range data-v="day">Today</button><button data-range data-v="3d">3 days</button><button data-range data-v="week">Week</button><button data-range data-v="month">Month</button></div>
+    <div class="seg" role="group" aria-label="Group pages by"><button data-group data-v="topic" id="g-topic">Topics</button><button data-group data-v="site">Sites</button></div>
+    <input id="q" type="search" placeholder="Find a page" aria-label="Find a page" autocomplete="off">
+    <button class="btn" id="desk">Open the desk</button>
+  </div>
+</header>
+<main>
+  <svg id="map" role="group" aria-label="Map of the pages you read"></svg>
+  <div id="empty" hidden><h2>Nothing here yet</h2><p>Pages you read for 20 seconds or more show up here. Try a longer time range.</p></div>
+  <nav id="legend" aria-label="Groups"></nav>
+  <div class="zoom" role="group" aria-label="Zoom"><button class="btn" id="zout" aria-label="Zoom out" title="Zoom out (−)">−</button><button class="btn" id="fit" title="Fit the map (0)">Fit</button><button class="btn" id="zin" aria-label="Zoom in" title="Zoom in (+)">+</button></div>
+  <aside id="info" hidden aria-live="polite"></aside>
+</main>
+<script type="module">
+  const { putVisit, clearVisits } = await import('../extension/db.js');
+  await clearVisits();
+  // Five made-up topics; each page's vector sits near its topic's direction.
+  const T = {
+    focus: [['Working memory and ADHD', 'https://mindjournal.org/wm'], ['Attention restoration theory', 'https://scholar.lib/art'], ['Task switching costs', 'https://mindjournal.org/switch'], ['Deep work, a summary', 'https://longreads.net/deep'], ['Pomodoro, does it work?', 'https://askscience.net/q/88'], ['Why we keep tabs open', 'https://longreads.net/tabs']],
+    code: [['React docs: useEffect', 'https://hookguide.dev/effects'], ['Stale closure in setInterval', 'https://askcode.net/q/1'], ['IndexedDB in depth', 'https://webdocs.dev/idb'], ['tabs.captureTab()', 'https://extdocs.dev/tabs'], ['Rust and WebAssembly', 'https://rustbook.dev/wasm'], ['einsteins-desk', 'https://gitbox.io/me/einsteins-desk'], ['Force layouts by hand', 'https://webdocs.dev/force']],
+    trip: [['Lisbon in four days', 'https://wander.travel/lisbon'], ['Flights to Lisbon', 'https://skyfare.com/lis'], ['Alfama guesthouse', 'https://staybook.com/alfama'], ['Pastel de nata, where to go', 'https://eatlocal.guide/nata'], ['Tram 28 tips', 'https://wander.travel/tram28']],
+    home: [['Walnut standing desk', 'https://woodshop.store/desk'], ['Desk lamp, warm', 'https://woodshop.store/lamp'], ['Monitor arm reviews', 'https://gearlab.net/arms'], ['Cable trays', 'https://woodshop.store/cables']],
+    food: [['Thai basil chicken', 'https://quickpan.recipes/thai'], ['Jasmine rice, stovetop', 'https://quickpan.recipes/rice'], ['Knife skills 101', 'https://cookschool.tv/knife']],
+  };
+  let seed = 3; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
+  const dir = {}; for (const k in T) dir[k] = Array.from({ length: 32 }, rnd);
+  const vec = (k) => { const v = dir[k].map((x) => x + rnd() * 0.45); const n = Math.hypot(...v); return v.map((x) => x / n); };
+  // Sessions: a few pages from one topic in a row, sometimes a jump to another.
+  const now = Date.now(), H = 3600e3, plan = ['code', 'code', 'focus', 'trip', 'code', 'home', 'focus', 'food', 'code', 'trip', 'focus', 'code', 'home', 'focus', 'trip', 'code'];
+  let at = now - 6.5 * 24 * H, prev = null;
+  for (const [s, k] of plan.entries()) {
+    const pages = T[k]; let i = Math.floor((rnd() + 0.5) * pages.length);
+    for (let n = 0; n < 3 + (s % 3); n++) {
+      const [title, url] = pages[i % pages.length]; i += 1 + (n % 2);
+      const dwell = (1 + Math.abs(rnd()) * 14) * 60000 * (k === 'code' ? 1.6 : 1);
+      await putVisit({ url, title, d: new URL(url).hostname, text: '', at, dwell, from: n && rnd() > -0.2 ? prev : '', via: n ? 'link' : 'switched', ...(window.__ai ? { vec: vec(k) } : {}) });
+      prev = url; at += dwell + 2 * 60000;
+    }
+    at += (s % 4 === 3 ? 14 : 4) * H;
+  }
+  await import('../extension/map.js');
+</script>
+</body>
+</html>

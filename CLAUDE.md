@@ -13,6 +13,7 @@ A browser extension that shows open tabs as sheets of paper on a desk instead of
 - `prototype/desk.html`: clickable design prototype with fake sites (published as a claude.ai artifact).
 - `test/harness.html`: runs the real desk page against a fake `chrome.*` API. Serve the repo root (`python3 -m http.server 8765`) and open `/test/harness.html`.
 - `test/newtab-harness.html`: the same for the new tab page, with a made-up trail and pins (`?photo=1` starts with the photo background on).
+- `src/map.ts` + `extension/map.html/.css`: the trail map (`test/map-harness.html` runs it with a made-up week of reading; `?ai=0` groups by site). Layout is a small force simulation run to rest before drawing, seeded so the same trail gives the same map.
 - `src/photo.ts`: the optional Unsplash new tab background. The Unsplash key lives only in the `photo-proxy` worker (cloudstructured-site repo); never put one in the extension.
 - `docs/how-to-integrate-ai.md`: the user's plan for AI features (focus prompt, recaps, missed-idea suggestions, local model).
 - `docs/store.md`: how to publish to each store. `PRIVACY.md`: the privacy policy (keep it true when features change).

@@ -57,7 +57,8 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
   - [ ] Step 2: visit log + "where you left off" recap.
   - [x] Thought map v1: trail logging (pages read 20 s+, from/via, capped at 2,000, AI only) + new tab page (trail, Continue along your direction, You might have missed via MMR). History is an optional permission, off by default.
   - [ ] Check whether Zen/Firefox fills `referringVisitId` in history visits; if so, use it to rebuild trails from history.
-  - [ ] A visual map of the trail on the desk.
+  - [x] A visual map of the trail: `map.html` (Trail map), linked under "Your trail" on the new tab page. Dots = pages (size = time read, brightness = how recent), lines = how you got from one to the next, grouped by topic (AI vectors) or by site. Pan, zoom, search, Today/3 days/Week/Month. With AI on, the model names the topics.
+  - [ ] Trail map: show the map on the desk too (a third view next to Desk and Grid?).
   - [x] Background map: every 5 min and after each read, new visits go to the GPU in one batch for embeddings; suggestions are cached so a new tab opens instantly.
   - [x] Decision (Dec 10): for the beta the trail stays in the browser; the GPU only computes embeddings. Sync across devices comes soon after, as end-to-end encrypted sync (see **Secure sync** below).
   - [x] New tab = **new pages for your focus** (opt-in web search via SearXNG on the PC): model writes queries from the mat → search → drop seen pages → embeddings re-rank (MMR, max 2 per site). **Off your focus** bubbles: recent off-topic reading clustered into named topics, dimmed to the side, 1–2 new links each. Searches only when the mat changes (min 3 min) or every 30 min.

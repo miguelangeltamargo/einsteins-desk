@@ -96,7 +96,7 @@ function build(k) {
             return sec('trail', '<p class="sub">Turn on "Keep a trail of the pages I read" in the desk\'s settings to see your trail and the pages worth picking back up here.</p>');
         if (!plain || plain.empty)
             return sec('trail', '<p class="sub">Your trail starts here. Pages you read for 20 seconds or more show up as you go.</p>');
-        return sec('trail', trailLine(plain.trail));
+        return sec('trail', trailLine(plain.trail) + '<a class="maplink" href="map.html">See your trail as a map</a>');
     }
     if (k === 'cont') {
         const c = shown(plain?.cont || []);
