@@ -260,3 +260,22 @@ body.mat-bottom #toast{bottom:64px}
 .panwrap{width:max-content;min-width:100%}
 .panfix{position:sticky;left:0}
 .deskwrap{width:max-content}
+
+/* narrow windows: toolbar on its own row, tips in a "?" popover */
+.tipsq{display:none;position:relative}
+.tipsq>summary{list-style:none;width:44px;height:44px;border-radius:12px;border:1px solid #ffffff26;background:#ffffff12;color:var(--ink);display:grid;place-items:center;cursor:pointer;font:600 16px system-ui,sans-serif}
+.tipsq>summary::-webkit-details-marker{display:none}
+.tippop{position:absolute;top:calc(100% + 6px);left:0;z-index:60;width:max-content;max-width:min(320px,80vw);background:#14211b;border:1px solid #ffffff26;border-radius:10px;padding:10px 12px;color:var(--ink);font-size:13px;line-height:1.7;box-shadow:0 8px 24px #0007}
+@media (max-width:900px){
+  header .tools{order:3;flex:1 0 100%}
+  header .tools .help{display:none}
+  body:not(.no-help) .tipsq{display:block}
+}
+@media (max-width:480px){
+  header{gap:8px 10px}
+  h1{font-size:18px}
+  .modes button{padding:10px 12px}
+  .right{gap:6px}
+  .search.open #q{width:min(200px,40vw)}
+  .tools .btn{flex:1 1 auto}
+}
