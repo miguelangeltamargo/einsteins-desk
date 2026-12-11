@@ -4,8 +4,8 @@ export const DEFAULTS = {
   showHelp: true,       // one-line tips next to the buttons
   showFooter: false,    // legend at the bottom (dots, speaker, etc.)
   clickAction: 'open',  // 'open' = click goes to the tab, 'preview' = click shows a big preview first
-  peek: true,           // Firefox/Zen: tab bar keeps only the most recent tabs, the rest live on the desk
-  peekCount: 8,
+  matOnlyTabs: true,    // Firefox/Zen: the tab bar shows only the sheets on the focus mat; the rest live on the desk
+  matSize: 8,           // sheets on the focus mat (3 to 30)
   matFull: true,        // when a sheet leaves the mat, the next most recent tab takes its place
   pinned: 'line',       // pinned / Zen Essential tabs: 'line' = one folded line, 'box' = own section, 'hide' = not shown
   matSide: 'bottom',    // where the focus mat sits: 'bottom' or 'left'
@@ -29,9 +29,17 @@ export const DEFAULTS = {
   aiHistory: false,     // also suggest from browsing history (asks for the history permission when turned on)
 };
 
+// Older versions called these peek / peekCount.
+const RENAMED = { peek: 'matOnlyTabs', peekCount: 'matSize' };
+export function withDefaults(saved) {
+  const s = { ...(saved || {}) };
+  for (const [old, now] of Object.entries(RENAMED)) if (old in s) { if (!(now in s)) s[now] = s[old]; delete s[old]; }
+  return { ...DEFAULTS, ...s };
+}
+
 export async function getSettings(api) {
   const { settings } = await api.storage.local.get('settings');
-  return { ...DEFAULTS, ...(settings || {}) };
+  return withDefaults(settings);
 }
 
 export const saveSettings = (api, s) => api.storage.local.set({ settings: s });
