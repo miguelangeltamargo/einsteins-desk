@@ -243,3 +243,15 @@ body.mat-bottom #toast{bottom:64px}
 
 /* yellow belongs to the focus mat and the main action; the stack on the mat keeps a yellow label */
 .pile.onmat .lab{background:var(--acc)}
+
+/* pinned and Essential tabs folded into one line */
+.essline{margin:12px max(3vw,16px) 0 16px;border:1px solid #ffffff26;border-radius:12px;background:#ffffff08}
+.essline>summary{display:flex;align-items:center;gap:8px;padding:8px 14px;cursor:pointer;color:#fff;font:600 14px system-ui,sans-serif;list-style:none}
+.essline>summary::-webkit-details-marker{display:none}
+.essline>summary::before{content:"▸";color:var(--mute);transition:transform .15s}
+.essline[open]>summary::before{transform:rotate(90deg)}
+.essline>summary small{color:var(--mute);font-weight:400}
+.essicons{display:flex;gap:6px;overflow:hidden;min-width:0;margin-left:6px}
+.essicons .fav,.essicons i{width:16px;height:16px;flex:none}
+.essline .essboxes{margin:0 8px 8px}
+@media (prefers-reduced-motion:reduce){.essline>summary::before{transition:none}}

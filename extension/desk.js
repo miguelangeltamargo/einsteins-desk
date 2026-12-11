@@ -20,6 +20,8 @@ let S = [], stacks = {}, looseCols = null, mode = 'desk', deskH = 560, fanK = nu
 let drag = null, needSync = false, seed = 7, matIds = [], matStack = null, q = '';
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 let ES = []; // pinned tabs (Zen Essentials + Pinned): never on the desk itself
+let earlierOut = new Set(); // sheets you pulled out of the Earlier stack stay out
+let pinOpen = false;
 let essSites = []; // sites you marked as Essentials (the tabs API can't tell them from Pinned)
 const isEss = (s) => essSites.includes(s.d);
 const byId = (id) => S.find((s) => s.id == id) ?? ES.find((s) => s.id == id);
@@ -56,7 +58,7 @@ async function sync(initial) {
   if (initial) {
     selfId = cur?.id;
     const d = saved?.desk || {};
-    stacks = d.stacks || {}; looseCols = d.looseCols ?? null; savedPos = d.pos || {};
+    stacks = d.stacks || {}; looseCols = d.looseCols ?? null; savedPos = d.pos || {}; earlierOut = new Set(d.earlierOut || []);
   }
   const prev = new Map(S.map((s) => [s.id, s]));
   const bmap = new Map(bites.map((b) => [b.tabId, b]));
@@ -85,6 +87,7 @@ async function sync(initial) {
     stacks[k].order = stacks[k].order.filter((id) => ids.has(id));
     stacks[k].order.forEach((id) => (byId(id).st = k));
   }
+  fileEarlier();
   cleanStacks();
   placeNew();
   $('#count').textContent = `${S.length} sheets · ${S.filter((s) => s.live).length} loaded`;
@@ -96,7 +99,7 @@ let syncT;
 const syncSoon = () => { clearTimeout(syncT); syncT = setTimeout(() => sync(false), 200); };
 
 let saveT;
-const deskState = () => ({ stacks, looseCols, pos: Object.fromEntries(S.filter((s) => !s.st).map((s) => [s.id, { x: s.x, y: s.y, r: s.r }])) });
+const deskState = () => ({ stacks, looseCols, earlierOut: [...earlierOut], pos: Object.fromEntries(S.filter((s) => !s.st).map((s) => [s.id, { x: s.x, y: s.y, r: s.r }])) });
 function save() {
   clearTimeout(saveT);
   saveT = setTimeout(() => api.storage.local.set({ desk: deskState() }), 250);
@@ -165,7 +168,16 @@ function groupBySite() {
   layoutAll(); save();
   return n ? { sn, msg: `Grouped loose sheets into ${n} site stack${n > 1 ? 's' : ''}. Your own stacks stayed as they were.` } : null;
 }
-function pullFromStack(s) { if (!s.st) return; const st = stacks[s.st]; st.order = st.order.filter((id) => id !== s.id); s.st = null; }
+// "Earlier": loose sheets you haven't touched for a day go into one stack (if that setting is on).
+function fileEarlier() {
+  if (!cfg.earlier) return;
+  const old = S.filter((s) => !s.st && !s.active && !matIds.includes(s.id) && !earlierOut.has(s.id) && Date.now() - s.at > 864e5);
+  if (!old.length) return;
+  const st = (stacks.earlier ??= { name: 'Earlier', order: [] });
+  old.sort((a, b) => b.at - a.at).forEach((s) => { st.order.push(s.id); s.st = 'earlier'; });
+  for (const id of [...earlierOut]) if (!byId(id)) earlierOut.delete(id);
+}
+function pullFromStack(s) { if (!s.st) return; if (s.st === 'earlier') earlierOut.add(s.id); const st = stacks[s.st]; st.order = st.order.filter((id) => id !== s.id); s.st = null; }
 function cleanStacks() {
   for (const k in stacks) {
     const st = stacks[k];
@@ -205,21 +217,25 @@ function render() {
   if (pendingRename && mode === 'desk') { const k = pendingRename; pendingRename = null; startRename(k); }
 }
 function renderDesk() {
-  tools.innerHTML = `<button class="btn" id="spread">Spread out</button><button class="btn" id="bysite">Group by site</button><span class="help">Drop a sheet on another to stack · <kbd>Alt</kbd>+scroll a stack to flip · <kbd>Shift</kbd>+drag moves a stack · keys: arrows, <kbd>Enter</kbd>, <kbd>M</kbd> mat, <kbd>P</kbd> peek</span>`;
+  tools.innerHTML = `<button class="btn" id="spread">Spread out</button><button class="btn" id="bysite">Group by site</button><span class="help">Drop a sheet on another to stack · <kbd>Alt</kbd>+scroll a stack to flip · <kbd>Shift</kbd>+drag moves a stack · keys: arrows, <kbd>Enter</kbd>, <kbd>M</kbd> mat, <kbd>Space</kbd> peek</span>`;
   const piles = Object.entries(stacks).map(([k, st]) => {
     const items = st.order.map(byId), shown = items.slice(0, 4).reverse(), n = shown.length;
     const found = q ? items.filter(hit).length : 0;
-    return `<div class="pile ${q && !found ? 'miss' : ''} ${k === matStack ? 'onmat' : ''}" data-pile="${esc(k)}" tabindex="0" role="button" aria-label="Stack ${esc(st.name)}, ${items.length} sheets. Enter to fan it out" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `tabindex="-1" style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${(i - n + 1) * 2.5}deg)"`)).join('')}<div class="labrow"><span class="lab" data-lab="${esc(k)}" title="Click to rename">${esc(st.name)} <small>· ${found ? found + ' found of ' : ''}${items.length}${k === matStack ? ' · on your mat' : ''}</small></span><button class="pmat ${k === matStack ? 'on' : ''}" data-takemat="${esc(k)}" title="${k === matStack ? 'Let go of the focus mat' : 'Give this stack the whole focus mat'}" aria-label="${k === matStack ? 'Let go of the focus mat' : `Give ${esc(st.name)} the whole focus mat`}">◆</button></div></div>`;
+    return `<div class="pile ${q && !found ? 'miss' : ''} ${k === matStack ? 'onmat' : ''}" data-pile="${esc(k)}" tabindex="0" role="button" aria-label="Stack ${esc(st.name)}, ${items.length} sheets. Enter to fan it out" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `tabindex="-1" style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${cfg.messy ? (i - n + 1) * 2.5 : 0}deg)"`)).join('')}<div class="labrow"><span class="lab" data-lab="${esc(k)}" title="Click to rename">${esc(st.name)} <small>· ${found ? found + ' found of ' : ''}${items.length}${k === matStack ? ' · on your mat' : ''}</small></span><button class="pmat ${k === matStack ? 'on' : ''}" data-takemat="${esc(k)}" title="${k === matStack ? 'Let go of the focus mat' : 'Give this stack the whole focus mat'}" aria-label="${k === matStack ? 'Let go of the focus mat' : `Give ${esc(st.name)} the whole focus mat`}">◆</button></div></div>`;
   }).join('');
-  const loose = S.filter((s) => !s.st).map((s) => sheet(s, `style="left:${s.x}px;top:${s.y}px;transform:rotate(${s.r}deg)"`)).join('');
+  const loose = S.filter((s) => !s.st).map((s) => sheet(s, `style="left:${s.x}px;top:${s.y}px;transform:rotate(${cfg.messy ? s.r : 0}deg)"`)).join('');
   const maxY = Math.max(0, ...S.filter((s) => !s.st).map((s) => s.y), ...Object.values(stacks).map((s) => s.y));
   const box = (name, items, tip) => items.length ? `<section class="ess" aria-label="${name}"><h2>${name} <small>${items.length} · ${tip}</small></h2><div class="essrow">${items.filter(hit).map((s) => sheet(s)).join('')}</div></section>` : '';
-  const ess = cfg.pinned === 'box' ? `<div class="essboxes">${box('Essentials', ES.filter(isEss), 'in every workspace')}${box('Pinned', ES.filter((s) => !isEss(s)), 'press ☆ on a sheet if it\'s an Essential')}</div>` : '';
+  const boxes = `<div class="essboxes">${box('Essentials', ES.filter(isEss), 'in every workspace')}${box('Pinned', ES.filter((s) => !isEss(s)), 'press ☆ on a sheet if it\'s an Essential')}</div>`;
+  const icons = ES.slice(0, 24).map((s) => fav(s)).join('');
+  const ess = !ES.length || cfg.pinned === 'hide' ? '' : cfg.pinned === 'box' ? boxes
+    : `<details class="essline" ${pinOpen ? 'open' : ''}><summary><b>Essentials and pinned</b> <small>${ES.length}</small><span class="essicons">${icons}</span></summary>${boxes}</details>`;
   // Spread-out desk: starts the size of the screen, grows (with room to spare) as sheets reach its edges.
   const maxX = Math.max(0, ...S.filter((s) => !s.st).map((s) => s.x), ...Object.values(stacks).map((s) => s.x));
   const size = cfg.deskPan ? `width:${Math.max(view.clientWidth, maxX + 420)}px;height:${Math.max(view.clientHeight - 4, deskH, maxY + 320)}px` : `height:${Math.max(deskH, maxY + 200)}px`;
   const quote = cfg.showQuote ? '<p class="quote">“If a cluttered desk is a sign of a cluttered mind, of what, then, is an empty desk a sign?” <span>Laurence J. Peter</span></p>' : '';
   view.innerHTML = `${ess}<div id="desk" style="${size}">${piles}${loose}${S.length ? '' : '<div class="empty">No other tabs open. Open a few sites and they will land here.</div>'}${quote}</div>`;
+  view.querySelector('.essline')?.addEventListener('toggle', (e) => (pinOpen = e.target.open));
   const undoable = (r, none) => { render(); if (r) toast(r.msg, () => restore(r.sn)); else toast(none); };
   $('#spread').onclick = () => undoable(spread(), 'Nothing is stacked, so it is already spread out.');
   $('#bysite').onclick = () => undoable(groupBySite(), 'No loose sheets share a site.');
@@ -347,6 +363,8 @@ async function renderSettings() {
     ${grad('deskC1', 'deskC2', 'Desk color')}
     ${chk('showTitle', 'Show the title')}
     ${chk('showHelp', 'Show tips next to the buttons')}
+    ${chk('messy', 'Messy desk', 'Loose sheets and stacks sit at slight angles, like real paper.')}
+    ${chk('earlier', 'Put sheets from before today in an "Earlier" stack', 'Sheets you haven\'t touched for a day go into one stack. Pull one out and it stays out.')}
     ${chk('showQuote', 'Show the quote on the desk')}
     ${chk('showFooter', 'Show the legend at the bottom')}</section>
 
@@ -360,6 +378,7 @@ async function renderSettings() {
     <p class="stat">Give a stack the whole mat with its ◆ button, or Shift + drag it onto the mat. Alt+Shift+S sleeps everything on the mat except the tab you're on. Alt+Shift+Z sleeps the tab you're on and jumps to the next one.</p></section>
 
     <section class="sg"><h3>Pinned and Essential tabs</h3>
+    ${rad('pinned', 'line', 'Fold them into one line', 'Click the line to open Essentials and Pinned.')}
     ${rad('pinned', 'box', 'Show them in their own boxes', 'Essentials and Pinned each get a box, apart from your stacks. Zen doesn\'t tell extensions which pinned tabs are Essentials, so press ☆ on a sheet once and it remembers the site.')}
     ${rad('pinned', 'hide', 'Hide them from the desk and grid')}</section>
 
@@ -429,6 +448,7 @@ async function renderSettings() {
     }
     cfg[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? Math.max(3, Math.min(30, +e.target.value || 8)) : e.target.value.trim();
     saveSettings(api, cfg); applyLook(); render();
+    if (k === 'earlier') sync(false);
     if (k === 'aiOn') renderSettings(); // un-grey the AI-only switches
   };
 }
@@ -567,9 +587,9 @@ document.addEventListener('keydown', (e) => {
   if (e.key.startsWith('Arrow')) { const n = nearest(el, e.key); if (n) { e.preventDefault(); e.stopPropagation(); n.focus(); n.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } return; }
   const k = e.key.toLowerCase(), pile = el.dataset.pile;
   const press = (act) => el.querySelector(`.sheet:last-of-type [data-act="${act}"],:scope>.acts [data-act="${act}"]`)?.click();
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (pile) openFan(pile); else open(+el.dataset.id); return; }
+  if (e.key === 'Enter' || (e.key === ' ' && pile)) { e.preventDefault(); if (pile) openFan(pile); else open(+el.dataset.id); return; }
   if (k === 'm') { e.preventDefault(); if (pile) takeMat(pile === matStack ? null : pile); else press('mat'); return; }
-  if (k === 'p' && !pile) { e.preventDefault(); press('peek'); return; }
+  if ((k === 'p' || e.key === ' ') && !pile) { e.preventDefault(); press('peek'); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && !pile) { e.preventDefault(); const n = nearest(el, 'ArrowRight') || nearest(el, 'ArrowLeft'); press('close'); n?.focus(); return; }
 }, true);
 
@@ -712,7 +732,7 @@ function renderMat() {
     ${own ? `<p class="mathelp">Only this stack is on your mat. Closed tabs aren't replaced, and sheets you add here join the stack.</p><button class="btn" id="matletgo">Let go of the mat</button>` : ''}
     <p class="mathelp">${canHide && cfg.peek ? 'These are the tabs in your tab bar.' : 'Your working set.'} Drag a sheet here or press its mat button. ${own ? '' : 'Shift + drag a stack here to give it the whole mat. '}Drag one out to take it off.</p>
     <div class="matlist">${items.map((s) => `<div class="matitem" data-mid="${s.id}">${sheet(s)}</div>`).join('') || '<p class="mathelp">Empty. Drop sheets here.</p>'}</div></div>`;
-  $('#mathandle').onclick = () => { box.classList.toggle('open'); renderMat(); };
+  $('#mathandle').onclick = () => { cfg.matOpen = box.classList.toggle('open'); saveSettings(api, cfg); renderMat(); };
   $('#matletgo')?.addEventListener('click', () => takeMat(null));
   $('#matsleep').onclick = () => { matSend({ type: 'mat-sleep' }); toast('Put the focus mat to sleep. Those tabs went back to the desk and the next ones took their place.'); };
 }
@@ -815,7 +835,7 @@ $('#q').onkeydown = (e) => {
 };
 document.addEventListener('keydown', (e) => { if (e.key === '/' && !e.target.matches('input')) { e.preventDefault(); $('#searchbtn').click(); } });
 
-getSettings(api).then((s) => { cfg = s; applyLook(); })
+getSettings(api).then((s) => { cfg = s; applyLook(); $('#mat').classList.toggle('open', !!cfg.matOpen); })
   .then(() => sync(true))
   .then(() => { if (new URLSearchParams(location.search).has('focus')) { history.replaceState(null, '', location.pathname); askFocus(); } })
   .then(() => api.runtime.sendMessage({ type: 'backfill' }).catch(() => {}));
