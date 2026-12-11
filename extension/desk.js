@@ -209,6 +209,9 @@ function render() {
   const wy = scrollY, vx = view.scrollLeft, vy = view.scrollTop, tops = {}, fo = focusKey();
   view.querySelectorAll('.grp').forEach((g) => (tops[g.dataset.g] = g.querySelector('.gbody').scrollTop));
   mode === 'desk' ? renderDesk() : renderGrid();
+  // On narrow windows the tips move into a "?" popover.
+  const help = tools.querySelector('.help');
+  if (help) tools.insertAdjacentHTML('beforeend', `<details class="tipsq"><summary aria-label="Tips" title="Tips">?</summary><div class="tippop">${help.innerHTML.replaceAll(' · ', '<br>')}</div></details>`);
   if (cfg.aiOn) { tools.insertAdjacentHTML('afterbegin', '<button class="btn go" id="focusbtn" title="Gather the sheets for what you\'re working on into one stack">✦ Focus</button>'); $('#focusbtn').onclick = openFocus; }
   view.querySelectorAll('.grp').forEach((g) => { if (tops[g.dataset.g]) g.querySelector('.gbody').scrollTop = tops[g.dataset.g]; });
   scrollTo(scrollX, wy); view.scrollLeft = vx + panShift; view.scrollTop = vy; panShift = 0;
@@ -268,7 +271,7 @@ function fitCols() {
 }
 const gcols = (key, n) => Math.max(1, Math.min(n, (key === '_loose' ? looseCols : stacks[key]?.cols) || Math.min(Math.ceil(n / 2), fitCols())));
 function renderGrid() {
-  tools.innerHTML = `<button class="btn" id="gprev">← Back</button><button class="btn" id="gnext">More →</button><span class="help">Newest stack first · drag a yellow handle to reshape · click a name to rename</span>`;
+  tools.innerHTML = `<button class="btn" id="gprev">← Previous stacks</button><button class="btn" id="gnext">Next stacks →</button><span class="help">Newest stack first · drag a stack's right edge to reshape · click a name to rename</span>`;
   const recent = (items) => Math.max(...items.map((s) => s.at));
   const groups = [...Object.entries(stacks).map(([k, st]) => ({ key: k, name: st.name, items: st.order.map(byId).filter(hit) })), { key: '_loose', name: 'Loose sheets', items: byRecent().filter((s) => !s.st && hit(s)) }]
     .filter((g) => g.items.length).sort((a, b) => recent(b.items) - recent(a.items));
@@ -286,7 +289,6 @@ function renderGrid() {
   const step = (d) => hs.scrollBy({ left: d * hs.clientWidth * 0.7, behavior: 'smooth' });
   $('#gprev').onclick = () => step(-1); $('#gnext').onclick = () => step(1);
   hs.addEventListener('wheel', (e) => {
-    if (e.altKey) { e.preventDefault(); toast('Scrolling down a whole sheet is coming later as an opt-in feature.'); return; }
     if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
     const b = e.target.closest('.gbody');
     if (b && (e.deltaY > 0 ? b.scrollTop + b.clientHeight < b.scrollHeight - 1 : b.scrollTop > 0)) return;
