@@ -32,19 +32,30 @@ Pictures are deleted when you close the tab. Removing the extension deletes all 
 Typing **d** and a space in the address bar suggests your open tabs, desk stacks and trail pages. The suggestions are read only from your own browser, and nothing you type there is sent anywhere.
 
 ## AI features (opt-in, in testing)
-AI features are off by default. With them off, the extension makes no network requests. If you turn them on in Settings, the extension talks only to the model server address you enter there, a server you run yourself (for example Ollama on your own computer). It never talks to us or to any AI company. The "Test connection" button sends only fixed test text. If your server sits behind Cloudflare Access, you can enter an access key (key ID and secret) in Settings. The key is stored only in your browser and sent only to that server address.
+AI features are off by default. With them off, the extension makes no network requests. If you turn them on in Settings, the extension talks only to the model server address you enter there. That is either:
+- **a server you run yourself** (for example Ollama on your own computer). Then nothing reaches us. Or
+- **the Einstein's Desk beta server** at `ai.cloudstructured.com`, if you joined the beta and added a beta key (see below).
+
+It never talks to any AI company. The "Test connection" button sends only fixed test text. If your server sits behind Cloudflare Access, you can enter an access key (key ID and secret) in Settings. The key is stored only in your browser and sent only to that server address.
 
 While AI is on, the extension also keeps a short text snippet of each open page (its description, headings and first lines, under 1 KB) in your browser's local storage, so the model can tell what each tab is about. When you use the focus prompt, it sends your focus text and the titles, sites and snippets of your open tabs to your model server. Turning AI off deletes the saved snippets.
 
-While AI is on, the extension sends the titles, addresses and snippets of your trail and open tabs to your model server to suggest where to go next. This happens in the background every few minutes and shortly after you finish reading a page, not only when you open a new tab. The resulting suggestions (titles, addresses and sites, plus search result snippets if web search is on; none of your pages' text) are kept in your browser's local storage and deleted when you turn AI or the trail off, or clear the trail.
+While AI is on, the extension sends the titles, addresses and snippets of your trail and open tabs to your model server to suggest where to go next. This happens in the background every few minutes and shortly after you finish reading a page, not only when you open a new tab. The resulting suggestions (titles, addresses and sites, plus search result snippets if web search is on; none of your pages' text) are kept in your browser's local storage and deleted when you turn AI or the trail off, or clear the trail. Turning AI off also deletes the saved snippets, including those in the trail; the trail itself stays unless you turn it off.
 
-**Web search (optional, off by default, needs AI on).** If you turn on "Find new pages on the web for my focus", your model writes up to about 6 short search queries from the titles and snippets of the tabs on your focus mat and of pages you read recently. They are sent to the search server you enter in Settings, a SearXNG server you run yourself. SearXNG passes the queries on to public search engines (such as Google, Bing and DuckDuckGo) without cookies or anything that identifies you, so those engines see the query text but not who sent it. In Firefox and Zen, the browser asks you to allow sending search terms before this can be turned on. Turning AI off deletes the saved snippets, including those in the trail; the trail itself stays unless you turn it off.
+**Web search (optional, off by default, needs AI on).** If you turn on "Find new pages on the web for my focus", your model writes up to about 6 short search queries from the titles and snippets of the tabs on your focus mat and of pages you read recently. They are sent to the search server you enter in Settings, a SearXNG server you run yourself. SearXNG passes the queries on to public search engines (such as Google, Bing and DuckDuckGo) without cookies or anything that identifies you, so those engines see the query text but not who sent it. In Firefox and Zen, the browser asks you to allow sending search terms before this can be turned on.
 
 In Firefox and Zen, the browser asks you to allow sending page content and browsing activity before AI can be turned on, and you can take that back at any time in the add-on's permissions.
+
+### Einstein's Desk beta server
+If you use a beta key, the server address is `ai.cloudstructured.com`, run by the developer of Einstein's Desk on his own computer. Everything the AI paragraphs above say goes "to your model server" then goes to this server: your focus text, and the titles, addresses and short snippets of your open tabs and trail. If web search is on, the search queries go there too.
+- **What it's for:** only to answer your requests (turning text into embeddings, choosing and naming stacks, writing search queries). It isn't used to train models, sold or shared.
+- **Who can reach it:** only people with a beta key. Traffic is encrypted (HTTPS) and passes through Cloudflare, which checks the key before anything reaches the server.
+- **How long it's kept:** [TO CONFIRM: for example, "Requests are processed in memory and not stored; server logs with times and sizes, but no content, are kept for N days."]
+- **Your key:** stored only in your browser. You can remove it in Settings, and the developer can turn it off at any time. To have your beta signup details deleted, write to the address below.
 
 **Browsing history** is never read unless you turn on "Also suggest from my browsing history" in Settings. Only then does the extension ask the browser for history access, and turning the switch off gives that access back.
 
 The extension replaces the new tab page with its own. It shows your trail and the pages you spent the most time on lately, all read from your own browser. With AI on, it also suggests pages you might have missed.
 
 ## Contact
-Open an issue on the project's GitHub page.
+support@cloudstructured.com
