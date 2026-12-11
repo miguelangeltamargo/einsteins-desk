@@ -47,7 +47,7 @@ While AI is on, the extension sends the titles, addresses and snippets of your t
 In Firefox and Zen, the browser asks you to allow sending page content and browsing activity before AI can be turned on, and you can take that back at any time in the add-on's permissions.
 
 ### Einstein's Desk beta server
-If you use a beta key, the server address is `ai.cloudstructured.com`, run by the developer of Einstein's Desk on his own computer. Everything the AI paragraphs above say goes "to your model server" then goes to this server: your focus text, and the titles, addresses and short snippets of your open tabs and trail. If web search is on, the search queries go there too.
+If you use a beta key, the server address is `ai.cloudstructured.com`, run by the developer of Einstein's Desk on a computer they own. Everything the AI paragraphs above say goes "to your model server" then goes to this server: your focus text, and the titles, addresses and short snippets of your open tabs and trail. If web search is on, the search queries go there too.
 - **What it's for:** only to answer your requests (turning text into embeddings, choosing and naming stacks, writing search queries). It isn't used to train models, sold or shared.
 - **Who can reach it:** only people with a beta key. Traffic is encrypted (HTTPS) and passes through Cloudflare, which checks the key before anything reaches the server.
 - **How long it's kept:** [TO CONFIRM: for example, "Requests are processed in memory and not stored; server logs with times and sizes, but no content, are kept for N days."]
