@@ -204,7 +204,7 @@ function render() {
   if (pendingRename && mode === 'desk') { const k = pendingRename; pendingRename = null; startRename(k); }
 }
 function renderDesk() {
-  tools.innerHTML = `<button class="btn" id="spread">Spread out</button><button class="btn" id="bysite">Group by site</button><span class="help">Drop a sheet on another to stack · scroll a stack to flip · <kbd>Shift</kbd>+drag moves a stack</span>`;
+  tools.innerHTML = `<button class="btn" id="spread">Spread out</button><button class="btn" id="bysite">Group by site</button><span class="help">Drop a sheet on another to stack · <kbd>Alt</kbd>+scroll a stack to flip · <kbd>Shift</kbd>+drag moves a stack</span>`;
   const piles = Object.entries(stacks).map(([k, st]) => {
     const items = st.order.map(byId), shown = items.slice(0, 4).reverse(), n = shown.length;
     const found = q ? items.filter(hit).length : 0;
@@ -501,10 +501,10 @@ view.addEventListener('click', (e) => {
   const sh = e.target.closest('.sheet'); if (sh) open(+sh.dataset.id);
 });
 
-// scroll over a stack flips which sheet is on top
+// Alt + scroll over a stack flips which sheet is on top. Plain scroll moves the desk.
 let acc = 0;
 view.addEventListener('wheel', (e) => {
-  if (mode !== 'desk') return;
+  if (mode !== 'desk' || !e.altKey) return;
   const p = e.target.closest('.pile'); if (!p || e.target.closest('input')) return;
   e.preventDefault();
   acc += e.deltaY; if (Math.abs(acc) < 40) return;
@@ -542,11 +542,16 @@ view.addEventListener('pointermove', (e) => {
     if (e.clientX > v.right - edge) view.scrollLeft += step; else if (e.clientX < v.left + edge) view.scrollLeft -= step;
     if (e.clientY > v.bottom - edge) view.scrollTop += step; else if (e.clientY < v.top + edge) view.scrollTop -= step;
   }
-  document.querySelectorAll('.target').forEach((t) => t.classList.remove('target'));
   const overMat = overMatAt(e.clientX, e.clientY);
   $('#mat').classList.toggle('drop', overMat);
-  const t = overMat ? null : dropTarget(e); if (t) t.classList.add('target');
+  const t = overMat ? null : dropTarget(e);
+  if (t !== drag.tgt) { // a sheet must rest over another for a moment before it will stack
+    document.querySelectorAll('.target').forEach((x) => x.classList.remove('target'));
+    clearTimeout(drag.armT); drag.tgt = t; drag.armed = null;
+    if (t) { const g = drag; g.armT = setTimeout(() => { if (drag === g && g.tgt === t) { g.armed = t; t.classList.add('target'); } }, STACK_DELAY); }
+  }
 });
+const STACK_DELAY = 400;
 // target = whatever the dragged sheet overlaps most (at least 25% of it), else whatever is under the pointer
 function dropTarget(e, g = drag) {
   const ok = (t) => t && t !== g.el && !(g.whole && t === g.hit), a = g.el.getBoundingClientRect();
@@ -562,7 +567,7 @@ function dropTarget(e, g = drag) {
 }
 view.addEventListener('pointerup', (e) => {
   if (!drag) return;
-  const g = drag; drag = null;
+  const g = drag; drag = null; clearTimeout(g.armT);
   document.body.classList.remove('drag'); $('#mat').classList.remove('drop');
   if (!g.moved) { if (g.pile) openFan(g.pile); else open(g.id); if (needSync) { needSync = false; syncSoon(); } return; }
   document.querySelectorAll('.target').forEach((t) => t.classList.remove('target'));
@@ -571,7 +576,8 @@ view.addEventListener('pointerup', (e) => {
     if (g.whole) takeMat(g.pile); else matAdd([g.id]);
     render(); if (needSync) { needSync = false; syncSoon(); } return;
   }
-  const t = dropTarget(e, g), x = parseFloat(g.el.style.left), y = parseFloat(g.el.style.top);
+  const t0 = dropTarget(e, g), t = t0 && t0 === g.armed ? t0 : null, x = parseFloat(g.el.style.left), y = parseFloat(g.el.style.top);
+  const before = t ? snap() : null, what = g.whole ? stacks[g.pile]?.name : byId(g.id)?.t;
   if (g.whole) {
     const st = stacks[g.pile];
     if (t && t.dataset.pile && t.dataset.pile !== g.pile) { const to = stacks[t.dataset.pile]; to.order = [...st.order, ...to.order]; st.order.forEach((id) => (byId(id).st = t.dataset.pile)); delete stacks[g.pile]; }
@@ -584,9 +590,10 @@ view.addEventListener('pointerup', (e) => {
     else { s.x = x; s.y = y; s.r = (rnd() - 0.5) * 6; }
   }
   cleanStacks(); save(); render();
+  if (before) { const to = t.dataset.pile && stacks[t.dataset.pile]?.name, label = (what || 'that').slice(0, 40); toast(to ? `Stacked "${label}" into "${to}".` : g.whole ? `Added a sheet to "${label}".` : `Made a new stack with "${label}".`, () => restore(before)); }
   if (needSync) { needSync = false; syncSoon(); }
 });
-view.addEventListener('pointercancel', () => { drag = null; document.body.classList.remove('drag'); render(); });
+view.addEventListener('pointercancel', () => { if (drag) clearTimeout(drag.armT); drag = null; document.body.classList.remove('drag'); render(); });
 
 // keep in step with the browser
 for (const ev of ['onCreated', 'onRemoved', 'onActivated', 'onMoved', 'onAttached', 'onDetached']) api.tabs[ev]?.addListener(syncSoon);
