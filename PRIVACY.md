@@ -50,7 +50,7 @@ In Firefox and Zen, the browser asks you to allow sending page content and brows
 If you use a beta key, the server address is `ai.cloudstructured.com`, run by the developer of Einstein's Desk on a computer they own. Everything the AI paragraphs above say goes "to your model server" then goes to this server: your focus text, and the titles, addresses and short snippets of your open tabs and trail. If web search is on, the search queries go there too.
 - **What it's for:** only to answer your requests (turning text into embeddings, choosing and naming stacks, writing search queries). It isn't used to train models, sold or shared.
 - **Who can reach it:** only people with a beta key. Traffic is encrypted (HTTPS) and passes through Cloudflare, which checks the key before anything reaches the server.
-- **How long it's kept:** [TO CONFIRM: for example, "Requests are processed in memory and not stored; server logs with times and sizes, but no content, are kept for N days."]
+- **How long it's kept:** Your text is processed in memory and not saved. The AI server keeps no log of what you send, and the tunnel logs only connection events, never addresses or page text. Cloudflare records each beta key check (time, key and IP address). Search queries may appear in the search server's error log when a search engine fails.
 - **Your key:** stored only in your browser. You can remove it in Settings, and the developer can turn it off at any time. To have your beta signup details deleted, write to the address below.
 
 **Browsing history** is never read unless you turn on "Also suggest from my browsing history" in Settings. Only then does the extension ask the browser for history access, and turning the switch off gives that access back.
