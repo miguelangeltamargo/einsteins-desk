@@ -1,0 +1,80 @@
+# Runs on every pull request and every push to main: types, lint, unit tests, Rust tests, builds.
+# The zips it builds are attached to the run (Summary → Artifacts) so a PR can be tried before merging.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  extension:
+    name: Extension (types, lint, tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      - name: Type-check
+        run: npm run check
+
+      - name: Compiled extension/*.js matches src/*.ts
+        run: |
+          npm run build
+          if ! git diff --quiet -- extension; then
+            echo "::error::extension/*.js is out of date. Run 'npm run build' and commit the result."
+            git diff --stat -- extension
+            exit 1
+          fi
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Firefox lint (web-ext)
+        # Errors fail the build; warnings are listed in the log.
+        run: npx web-ext lint --source-dir dist/firefox
+
+      - name: Changelog note
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          if git diff --quiet FETCH_HEAD -- src extension; then exit 0; fi
+          if git diff --quiet FETCH_HEAD -- CHANGELOG.md; then
+            echo "::warning::This PR changes the extension but not CHANGELOG.md. Add a line under Unreleased if people will notice the change."
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: einsteins-desk-${{ github.sha }}
+          path: dist/einsteins-desk-*.zip
+          retention-days: 14
+
+  core:
+    name: Rust core (tests, wasm build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust toolchain with the wasm target
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          rustup default stable
+      - name: Tests
+        run: cargo test --manifest-path core/Cargo.toml
+      - name: Build core.wasm
+        run: |
+          cargo build --release --target wasm32-unknown-unknown --manifest-path core/Cargo.toml
+          built=$(wc -c < core/target/wasm32-unknown-unknown/release/desk_core.wasm)
+          checked_in=$(wc -c < extension/core.wasm)
+          echo "core.wasm: built $built bytes, checked in $checked_in bytes" >> "$GITHUB_STEP_SUMMARY"
