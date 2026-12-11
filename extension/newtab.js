@@ -1,119 +1,412 @@
-// New tab page: your trail and where it might go next. Never opens anything by itself.
-import { getSettings } from './settings.js';
+// New tab page: your focus mat, pinned pages, your trail and where it might go next.
+// Never opens anything by itself. You arrange it: reorder, turn off or fold sections (Arrange
+// panel), pin pages to the top, hide pages you don't want suggested. Optional photo background.
+import { getSettings, saveSettings } from './settings.js';
 import { showError } from './errui.js';
 import { recentMap, cachedMap, cacheMap } from './trail.js';
+import { currentPhoto, sized, credit, forgetPhotos, TOPICS } from './photo.js';
 import { api, esc, $ } from './env.js';
+const NAMES = { mat: 'Your focus mat', pins: 'Pinned', new: 'New for your focus', trail: 'Your trail', cont: 'Pick up where you left off', off: 'Off your focus' };
+const MAIN = ['mat', 'pins', 'new', 'trail', 'cont']; // 'off' always sits to the side
+const AI_ONLY = new Set(['new', 'off']);
+const MAX_PINS = 24, MAX_HIDDEN = 500;
 const out = $('#out');
+let cfg;
+let pins = [], hidden = new Set();
+let mat = { name: '', items: [] };
+let plain = null, map = null, failed = null, loading = '';
+const known = new Map(); // what each row on screen points to, for the pin button
 const ago = (t = Date.now()) => { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? `${Math.max(1, m)}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
 const mins = (ms = 0) => `${Math.max(1, Math.round(ms / 60000))} min`;
+const host = (u) => { try {
+    return new URL(u).hostname.replace(/^www\./, '');
+}
+catch {
+    return '';
+} };
 const tag = (x) => x.kind === 'open' ? 'Open tab' : x.kind === 'asleep' ? 'Asleep' : x.kind === 'history' ? `History · ${ago(x.at)}` : `Read ${mins(x.dwell)} · ${ago(x.at)}`;
 const fav = (x) => x.fav && /^(https?:|data:)/.test(x.fav) ? `<img src="${esc(x.fav)}" alt="">` : '<i></i>';
-const row = (x) => `<a class="row" href="${esc(x.url)}" data-tab="${x.tabId ?? ''}">${fav(x)}<span>${esc(x.title || x.url)}<small>${esc(x.d)} · ${tag(x)}</small></span></a>`;
+const ICON = {
+    pin: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 1.5 14.5 6l-2 .5-2.8 2.8.3 3.2-1.5 1.5-2.6-2.6L2.5 14 2 13.5l2.6-3.4L2 7.5 3.5 6l3.2.3L9.5 3.5z" fill="currentColor"/></svg>',
+    x: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    fold: '<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+// A row: the link, then its pin and hide buttons (outside the link, so they're real buttons).
+function acts(x, canHide) {
+    known.set(x.url, { url: x.url, title: x.title || x.url, d: x.d || host(x.url), fav: x.fav });
+    const t = esc(x.title || x.d || x.url), on = pins.some((p) => p.url === x.url);
+    return `<span class="acts"><button class="ic" data-pin="${esc(x.url)}" aria-pressed="${on}" aria-label="${on ? 'Unpin' : 'Pin'} ${t}" title="${on ? 'Unpin' : 'Pin to the top of new tabs'}">${ICON.pin}</button>${canHide ? `<button class="ic" data-hide="${esc(x.url)}" aria-label="Hide ${t} from new tabs" title="Hide from new tabs">${ICON.x}</button>` : ''}</span>`;
+}
+const row = (x, canHide = true) => `<div class="rw"><a class="row" href="${esc(x.url)}" data-tab="${x.tabId ?? ''}">${fav(x)}<span>${esc(x.title || x.url)}<small>${esc(x.d)} · ${tag(x)}</small></span></a>${acts(x, canHide)}</div>`;
+const link = (x) => `<div class="rw"><a class="row new" href="${esc(x.url)}">${fav(x)}<span>${esc(x.title || x.url)}<small>${esc(x.d)}${x.snippet ? ' · ' + esc(x.snippet.slice(0, 140)) : ''}</small></span></a>${acts(x, true)}</div>`;
+const trailLine = (t) => `<p class="trail">${[...t].reverse().map((v) => `<a href="${esc(v.url)}" title="${esc(v.title)}">${esc((v.title || v.d).slice(0, 48))}</a>`).join('<span>→</span>')}</p>`;
+const shown = (a) => a.filter((x) => !hidden.has(x.url));
+const skeleton = (msg) => `<p class="sub" role="status">${esc(msg)}</p>${'<div class="row skel" aria-hidden="true"><i></i><span><b></b><b></b></span></div>'.repeat(3)}`;
 $('#desk').onclick = () => api.tabs.update({ url: api.runtime.getURL('desk.html') });
 $('#settings').onclick = () => api.tabs.update({ url: api.runtime.getURL('desk.html?settings=1') });
-const skeleton = (msg) => `<p class="sub" role="status">${esc(msg)}</p>${'<div class="row skel" aria-hidden="true"><i></i><span><b></b><b></b></span></div>'.repeat(3)}`;
-out.innerHTML = skeleton('Loading…');
-// Always first: your focus and the sheets on your focus mat.
-async function matBlock() {
-    const { mat = [], matStack = null, desk = {}, focus = null } = await api.storage.local.get(['mat', 'matStack', 'desk', 'focus']);
+// ---------- data ----------
+async function loadMat() {
+    const { mat: ids = [], matStack = null, desk = {}, focus = null } = await api.storage.local.get(['mat', 'matStack', 'desk', 'focus']);
     const name = (matStack && desk.stacks?.[matStack]?.name) || focus?.text || '';
     const me = await api.tabs.getCurrent().catch(() => null);
-    const tabs = (await Promise.all(mat.slice(0, 12).map((id) => api.tabs.get(id).catch(() => null)))).filter((t) => !!t && !!t.url && t.id !== me?.id);
-    const rows = tabs.map((t) => row({ url: t.url, title: t.title || '', tabId: t.id, fav: t.favIconUrl, d: (() => { try {
-            return new URL(t.url).hostname.replace(/^www\./, '');
-        }
-        catch {
-            return '';
-        } })(), kind: t.discarded ? 'asleep' : 'open' })).join('');
-    return `<section class="matblock">${name ? `<p class="focus">Your focus: <b>${esc(name)}</b></p>` : '<p class="focus">Your focus mat</p>'}
-    ${rows ? `<div class="matrows">${rows}</div>` : '<p class="sub">Your focus mat is empty. Put sheets on it from the desk.</p>'}</section>`;
+    const tabs = (await Promise.all(ids.slice(0, 12).map((id) => api.tabs.get(id).catch(() => null)))).filter((t) => !!t && !!t.url && t.id !== me?.id);
+    return { name, items: tabs.map((t) => ({ url: t.url, title: t.title || '', tabId: t.id, fav: t.favIconUrl, d: host(t.url), kind: t.discarded ? 'asleep' : 'open' })) };
 }
-let head = '';
-// Clicking an open or sleeping tab switches to it and closes this new tab.
+async function loadLists() {
+    const { ntPins = [], ntHide = [] } = await api.storage.local.get(['ntPins', 'ntHide']);
+    pins = ntPins;
+    hidden = new Set(ntHide);
+}
+const savePins = () => api.storage.local.set({ ntPins: pins });
+const saveHidden = () => api.storage.local.set({ ntHide: [...hidden].slice(-MAX_HIDDEN) });
+const save = () => saveSettings(api, cfg);
+// Section order from settings, plus any section added since it was saved.
+const order = () => { const o = cfg.ntOrder.filter((k) => MAIN.includes(k)); return [...new Set([...o, ...MAIN])]; };
+// ---------- drawing ----------
+function sec(k, body, title = esc(NAMES[k])) {
+    const folded = cfg.ntFold.includes(k);
+    return `<section class="sec" data-sec="${k}"><h2><button class="foldbtn" data-fold="${k}" aria-expanded="${!folded}">${ICON.fold}<span>${title}</span></button></h2>${folded ? '' : `<div class="secbody">${body}</div>`}</section>`;
+}
+function build(k) {
+    if (k === 'mat') {
+        const rows = mat.items.map((x) => row(x, false)).join('');
+        return sec('mat', rows ? `<div class="matrows">${rows}</div>` : '<p class="sub">Your focus mat is empty. Put sheets on it from the desk.</p>', mat.name ? `Your focus: <b>${esc(mat.name)}</b>` : esc(NAMES.mat));
+    }
+    if (k === 'pins') {
+        if (!pins.length)
+            return '';
+        return sec('pins', `<div class="pins" role="list">${pins.map((p, i) => `<div class="tile" role="listitem" draggable="true" data-i="${i}"><a class="pinl" href="${esc(p.url)}" title="${esc(p.title)}">${fav(p)}<span>${esc(p.title || p.d)}<small>${esc(p.d)}</small></span></a><button class="ic" data-unpin="${esc(p.url)}" aria-label="Unpin ${esc(p.title || p.d)}" title="Unpin">${ICON.x}</button></div>`).join('')}</div>`);
+    }
+    if (k === 'new') {
+        if (!cfg.aiOn)
+            return '';
+        if (loading)
+            return sec('new', skeleton(loading));
+        if (!map)
+            return failed ? sec('new', '<div class="sub err" id="aierr"></div>') : '';
+        const body = !map.hasMat
+            ? '<p class="sub">Put a few sheets on your focus mat (or give a stack the mat) and new pages for it will show up here.</p>'
+            : !map.search
+                ? '<p class="sub">Turn on "Find new pages on the web for my focus" in the desk\'s settings (AI section) to see pages you haven\'t found yet.</p>'
+                : shown(map.links).length ? shown(map.links).map(link).join('') : '<p class="sub">Nothing new turned up this time. It looks again when your mat changes.</p>';
+        return sec('new', body);
+    }
+    if (k === 'trail') {
+        if (!cfg.trail)
+            return sec('trail', '<p class="sub">Turn on "Keep a trail of the pages I read" in the desk\'s settings to see your trail and the pages worth picking back up here.</p>');
+        if (!plain || plain.empty)
+            return sec('trail', '<p class="sub">Your trail starts here. Pages you read for 20 seconds or more show up as you go.</p>');
+        return sec('trail', trailLine(plain.trail));
+    }
+    if (k === 'cont') {
+        const c = shown(plain?.cont || []);
+        return c.length ? sec('cont', `<p class="sub">The pages you spent the most time on lately.</p>${c.map((x) => row(x)).join('')}`) : '';
+    }
+    return '';
+}
+function side() {
+    if (!cfg.aiOn || cfg.ntOff.includes('off') || !map?.bubbles.length)
+        return '';
+    const folded = cfg.ntFold.includes('off');
+    return `<aside class="off sec" data-sec="off"><h2><button class="foldbtn" data-fold="off" aria-expanded="${!folded}">${ICON.fold}<span>${NAMES.off}</span></button></h2>${folded ? '' : `<div class="secbody"><p class="sub">Other paths you took lately. Not what you're on now, but here if you want them later.</p>
+    ${map.bubbles.map((b) => `<div class="bubble"><h3>${esc(b.name)}</h3>${trailLine(b.trail)}${shown(b.links).map(link).join('')}</div>`).join('')}</div>`}</aside>`;
+}
+function draw() {
+    known.clear();
+    const keepFocus = document.activeElement?.closest('[data-fold],[data-i]') ? document.activeElement : null;
+    const sel = keepFocus?.dataset.fold ? `[data-fold="${keepFocus.dataset.fold}"]` : keepFocus?.closest('[data-i]') ? `[data-i="${keepFocus.closest('[data-i]').dataset.i}"] .pinl` : '';
+    const blocks = order().filter((k) => !cfg.ntOff.includes(k)).map(build).join('');
+    out.innerHTML = `<div class="cols"><div class="maincol">${blocks || '<p class="sub">Every section is turned off. Press Arrange to bring some back.</p>'}</div>${side()}</div>`;
+    if (sel)
+        out.querySelector(sel)?.focus();
+    const el = document.getElementById('aierr');
+    if (el && failed)
+        showError(el, failed, [
+            { label: 'Try again', run: () => { failed = null; show(); } },
+            { label: 'Open settings', run: () => api.tabs.update({ url: api.runtime.getURL('desk.html?settings=1') }) },
+        ]);
+}
+async function show() {
+    cfg = await getSettings(api);
+    applyBg();
+    await loadLists();
+    mat = await loadMat().catch(() => ({ name: '', items: [] }));
+    plain = cfg.trail || cfg.aiOn ? await recentMap().catch(() => null) : null;
+    failed = null;
+    map = null;
+    if (cfg.aiOn) {
+        // The background keeps this ready; if it hasn't yet, build it now (searching takes a few seconds).
+        map = await cachedMap().catch(() => null);
+        if (map)
+            api.runtime.sendMessage({ type: 'map-refresh' }).catch(() => { });
+        else {
+            loading = cfg.aiSearch ? 'Looking for new pages for your focus…' : 'Mapping your trail…';
+            draw();
+            try {
+                map = await cacheMap();
+            }
+            catch (e) {
+                failed = e;
+            }
+            loading = '';
+        }
+    }
+    draw();
+}
+// ---------- clicks: go to a tab, fold, pin, hide ----------
 out.addEventListener('click', async (e) => {
-    const a = e.target.closest('a.row');
+    const t = e.target;
+    const fold = t.closest('[data-fold]');
+    if (fold) {
+        const k = fold.dataset.fold;
+        cfg.ntFold = cfg.ntFold.includes(k) ? cfg.ntFold.filter((x) => x !== k) : [...cfg.ntFold, k];
+        save();
+        draw();
+        return;
+    }
+    const pin = t.closest('[data-pin]');
+    if (pin) {
+        const u = pin.dataset.pin, i = pins.findIndex((p) => p.url === u);
+        if (i >= 0) {
+            pins.splice(i, 1);
+            toast('Unpinned.');
+        }
+        else if (pins.length >= MAX_PINS) {
+            toast(`You can pin up to ${MAX_PINS} pages. Unpin one first.`);
+            return;
+        }
+        else {
+            pins.push(known.get(u) || { url: u, title: u, d: host(u) });
+            toast('Pinned to the top of new tabs.');
+        }
+        savePins();
+        draw();
+        return;
+    }
+    const unpin = t.closest('[data-unpin]');
+    if (unpin) {
+        const i = pins.findIndex((p) => p.url === unpin.dataset.unpin), was = pins[i];
+        if (i < 0)
+            return;
+        pins.splice(i, 1);
+        savePins();
+        draw();
+        toast(`Unpinned ${was.title || was.d}.`, () => { pins.splice(i, 0, was); savePins(); draw(); });
+        return;
+    }
+    const hide = t.closest('[data-hide]');
+    if (hide) {
+        const u = hide.dataset.hide;
+        hidden.add(u);
+        saveHidden();
+        draw();
+        toast('Hidden from new tabs.', () => { hidden.delete(u); saveHidden(); draw(); });
+        return;
+    }
+    // Clicking an open or sleeping tab switches to it and closes this new tab.
+    const a = t.closest('a.row');
     if (!a || !a.dataset.tab || e.button || e.metaKey || e.ctrlKey)
         return;
     e.preventDefault();
     const me = await api.tabs.getCurrent();
-    const t = await api.tabs.update(+a.dataset.tab, { active: true }).catch(() => null);
-    if (!t) {
+    const tab = await api.tabs.update(+a.dataset.tab, { active: true }).catch(() => null);
+    if (!tab) {
         location.href = a.href;
         return;
     }
-    if (t.windowId != null)
-        api.windows.update(t.windowId, { focused: true });
+    if (tab.windowId != null)
+        api.windows.update(tab.windowId, { focused: true });
     if (me?.id != null)
         api.tabs.remove(me.id);
 });
-const link = (x) => `<a class="row new" href="${esc(x.url)}">${fav(x)}<span>${esc(x.title || x.url)}<small>${esc(x.d)}${x.snippet ? ' · ' + esc(x.snippet.slice(0, 140)) : ''}</small></span></a>`;
-const trailLine = (t) => `<p class="trail">${[...t].reverse().map((v) => `<a href="${esc(v.url)}" title="${esc(v.title)}">${esc((v.title || v.d).slice(0, 48))}</a>`).join('<span>→</span>')}</p>`;
-// With AI on: new pages for your focus mat (main) and your off-focus topics (dimmed, to the side).
-function drawAI(m, trail) {
-    const main = !m.hasMat
-        ? '<p class="sub">Put a few sheets on your focus mat (or give a stack the mat) and new pages for it will show up here.</p>'
-        : !m.search
-            ? '<p class="sub">Turn on "Find new pages on the web for my focus" in the desk\'s settings (AI section) to see pages you haven\'t found yet.</p>'
-            : m.links.length ? m.links.map(link).join('') : '<p class="sub">Nothing new turned up this time. It looks again when your mat changes.</p>';
-    const side = m.bubbles.length ? `<aside class="off"><h2>Off your focus</h2><p class="sub">Other paths you took lately. Not what you're on now, but here if you want them later.</p>
-    ${m.bubbles.map((b) => `<div class="bubble"><h3>${esc(b.name)}</h3>${trailLine(b.trail)}${b.links.map(link).join('')}</div>`).join('')}</aside>` : '';
-    out.innerHTML = `${head}<div class="cols"><div class="maincol">
-    <section><h2>New for your focus</h2>${main}</section>
-    ${trail.length ? `<section><h2>Your trail</h2>${trailLine(trail)}</section>` : ''}
-    </div>${side}</div>`;
+// ---------- pinned pages: drag to reorder, or Alt + arrow keys ----------
+const movePin = (from, to) => { if (to < 0 || to >= pins.length || from === to)
+    return; const [p] = pins.splice(from, 1); pins.splice(to, 0, p); savePins(); draw(); };
+let dragI = -1;
+out.addEventListener('dragstart', (e) => { const tl = e.target.closest('.tile'); if (!tl)
+    return; dragI = +tl.dataset.i; tl.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/uri-list', pins[dragI].url); });
+out.addEventListener('dragover', (e) => { const tl = e.target.closest('.tile'); if (dragI < 0 || !tl)
+    return; e.preventDefault(); out.querySelectorAll('.tile.over').forEach((x) => x.classList.remove('over')); tl.classList.add('over'); });
+out.addEventListener('drop', (e) => { const tl = e.target.closest('.tile'); if (dragI < 0 || !tl)
+    return; e.preventDefault(); const from = dragI; dragI = -1; movePin(from, +tl.dataset.i); });
+out.addEventListener('dragend', () => { dragI = -1; out.querySelectorAll('.tile.over,.tile.dragging').forEach((x) => x.classList.remove('over', 'dragging')); });
+out.addEventListener('keydown', (e) => {
+    const tl = e.target.closest('.tile');
+    if (!tl || !e.altKey)
+        return;
+    const d = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+    if (!d)
+        return;
+    e.preventDefault();
+    const i = +tl.dataset.i;
+    movePin(i, i + d);
+    out.querySelector(`[data-i="${Math.max(0, Math.min(pins.length - 1, i + d))}"] .pinl`)?.focus();
+});
+// ---------- toast with undo ----------
+let toastT = 0;
+function toast(msg, undo) {
+    const el = $('#toast');
+    el.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button class="btn sm" id="undo">Undo</button>' : ''}`;
+    el.hidden = false;
+    if (undo)
+        $('#undo').onclick = () => { undo(); el.hidden = true; };
+    clearTimeout(toastT);
+    toastT = setTimeout(() => (el.hidden = true), undo ? 6000 : 2500);
 }
-let failed = null; // the last suggestions error, if any
-async function show() {
-    const cfg = await getSettings(api);
-    head = await matBlock().catch(() => '');
-    if (!cfg.trail && !cfg.aiOn) {
-        out.innerHTML = head + '<p class="sub">Turn on "Keep a trail of the pages I read" in the desk\'s settings to see your trail and the pages worth picking back up here.</p>';
+// ---------- Arrange panel ----------
+const arr = $('#arrange'), arrBtn = $('#arrbtn');
+function renderArrange() {
+    const list = [...order(), 'off'].map((k, i, a) => {
+        const main = k !== 'off', on = !cfg.ntOff.includes(k);
+        const note = k === 'off' ? 'Sits to the side. Needs AI.' : AI_ONLY.has(k) ? 'Needs AI.' : k === 'pins' ? 'Shows once you pin a page.' : '';
+        return `<li data-k="${k}" ${main ? 'draggable="true"' : ''}>${main ? '<span class="grip" aria-hidden="true">⋮⋮</span>' : '<span class="grip"></span>'}
+      <label><input type="checkbox" data-show="${k}" ${on ? 'checked' : ''}><span>${NAMES[k]}${note ? `<small>${note}</small>` : ''}</span></label>
+      ${main ? `<button class="ic" data-move="${k}" data-d="-1" aria-label="Move ${NAMES[k]} up" title="Move up" ${i === 0 ? 'disabled' : ''}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 10 4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="ic" data-move="${k}" data-d="1" aria-label="Move ${NAMES[k]} down" title="Move down" ${i >= a.length - 2 ? 'disabled' : ''}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}</li>`;
+    }).join('');
+    const rad = (v, label, sub) => `<label class="opt"><input type="radio" name="ntBg" value="${v}" ${cfg.ntBg === v ? 'checked' : ''}><span>${label}<small>${sub}</small></span></label>`;
+    arr.innerHTML = `<div class="arrhead"><h2 id="arrtitle">Arrange this page</h2><button class="btn" id="arrdone">Done</button></div>
+    <h3>Sections</h3>
+    <ol class="seclist">${list}</ol>
+    <p class="sub">Pin a page with the pin next to it. Drag pinned pages to reorder them, or use Alt + arrow keys.</p>
+    ${hidden.size ? `<button class="btn" id="unhide">Show ${hidden.size} hidden ${hidden.size === 1 ? 'page' : 'pages'} again</button>` : ''}
+    <h3>Background</h3>
+    ${rad('plain', 'Desk colors', 'The same colors as your desk. Change them in the desk\'s settings.')}
+    ${rad('photo', 'A photo from Unsplash', 'Loads a photo through cloudstructured.com from Unsplash. They see your IP address and the topic you pick, nothing about your tabs.')}
+    ${cfg.ntBg === 'photo' ? `<div class="photoopts">
+      <label class="field"><span>Topic</span><select id="nttopic">${Object.entries(TOPICS).map(([k, v]) => `<option value="${k}" ${cfg.ntTopic === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label class="field"><span>New photo</span><select id="ntevery">${[['tab', 'On every new tab'], ['hour', 'Every hour'], ['day', 'Every day']].map(([k, v]) => `<option value="${k}" ${cfg.ntEvery === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <button class="btn" id="nextphoto">Show the next photo</button></div>` : ''}`;
+    $('#arrdone').onclick = () => openArrange(false);
+    if ($('#unhide'))
+        $('#unhide').onclick = () => { const n = hidden.size; hidden.clear(); saveHidden(); draw(); renderArrange(); toast(`Showing ${n} hidden ${n === 1 ? 'page' : 'pages'} again.`); };
+    if ($('#nextphoto'))
+        $('#nextphoto').onclick = () => applyBg(true);
+}
+function openArrange(open) {
+    arr.hidden = !open;
+    arrBtn.setAttribute('aria-expanded', String(open));
+    if (open) {
+        renderArrange();
+        $('#arrdone').focus();
+    }
+    else
+        arrBtn.focus();
+}
+arrBtn.onclick = () => openArrange(!!arr.hidden);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !arr.hidden)
+    openArrange(false); });
+document.addEventListener('pointerdown', (e) => { if (!arr.hidden && !arr.contains(e.target) && !arrBtn.contains(e.target))
+    openArrange(false); });
+const moveSec = (k, d) => {
+    const o = order(), i = o.indexOf(k), j = i + d;
+    if (i < 0 || j < 0 || j >= o.length)
+        return;
+    [o[i], o[j]] = [o[j], o[i]];
+    cfg.ntOrder = o;
+    save();
+    draw();
+    renderArrange();
+    arr.querySelector(`[data-move="${k}"][data-d="${d}"]:not([disabled])`)?.focus() ?? arr.querySelector(`[data-move="${k}"]:not([disabled])`)?.focus();
+};
+arr.addEventListener('click', (e) => { const b = e.target.closest('[data-move]'); if (b)
+    moveSec(b.dataset.move, +b.dataset.d); });
+arr.addEventListener('change', async (e) => {
+    const t = e.target;
+    if (t.dataset.show) {
+        const k = t.dataset.show;
+        cfg.ntOff = t.checked ? cfg.ntOff.filter((x) => x !== k) : [...cfg.ntOff, k];
+        save();
+        draw();
         return;
     }
-    const plain = await recentMap().catch(() => null);
-    let note = '';
-    failed = null;
-    if (cfg.aiOn) {
-        // The background keeps this ready; if it hasn't yet, build it now (searching takes a few seconds).
-        let m = await cachedMap().catch(() => null);
-        if (m)
-            api.runtime.sendMessage({ type: 'map-refresh' }).catch(() => { });
-        else {
-            out.innerHTML = head + skeleton(cfg.aiSearch ? 'Looking for new pages for your focus…' : 'Mapping your trail…');
-            try {
-                m = await cacheMap();
-            }
-            catch (e) {
-                failed = e;
-                note = '<div class="sub err" id="aierr"></div>';
-            }
-        }
-        if (m) {
-            drawAI(m, plain?.trail || []);
-            return;
-        }
-    }
-    // Without AI (or if the server can't be reached): your trail and the pages you spent most time on.
-    const p = plain;
-    if (!p || p.empty) {
-        out.innerHTML = head + '<p class="sub">Your trail starts here. Pages you read for 20 seconds or more show up as you go.</p>' + note;
-        wireErr();
+    if (t.name === 'ntBg') {
+        cfg.ntBg = t.value;
+        await save();
+        if (t.value !== 'photo')
+            forgetPhotos();
+        applyBg();
+        renderArrange();
         return;
     }
-    out.innerHTML = `${head}
-    <section><h2>Your trail</h2>${trailLine(p.trail)}</section>
-    ${p.cont.length ? `<section><h2>Pick up where you left off</h2><p class="sub">The pages you spent the most time on lately.</p>${p.cont.map(row).join('')}</section>` : ''}
-    ${note}`;
-    wireErr();
-}
-// Suggestions failed: say so in one sentence, with Open settings, Try again and Copy details.
-function wireErr() {
-    const el = document.getElementById('aierr');
-    if (!el || !failed)
+    if (t.id === 'nttopic') {
+        cfg.ntTopic = t.value;
+        await save();
+        applyBg(true);
         return;
-    showError(el, failed, [
-        { label: 'Try again', run: () => { failed = null; show(); } },
-        { label: 'Open settings', run: () => api.tabs.update({ url: api.runtime.getURL('desk.html?settings=1') }) },
-    ]);
+    }
+    if (t.id === 'ntevery') {
+        cfg.ntEvery = t.value;
+        save();
+    }
+});
+// Drag a section in the list to reorder.
+let dragK = '';
+arr.addEventListener('dragstart', (e) => { const li = e.target.closest('li[draggable]'); if (!li)
+    return; dragK = li.dataset.k; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragK); });
+arr.addEventListener('dragover', (e) => { if (dragK && e.target.closest('li[draggable]'))
+    e.preventDefault(); });
+arr.addEventListener('drop', (e) => {
+    const li = e.target.closest('li[draggable]');
+    if (!dragK || !li)
+        return;
+    e.preventDefault();
+    // Dropped on a lower section: land after it. On a higher one: land before it.
+    const all = order(), down = all.indexOf(dragK) < all.indexOf(li.dataset.k);
+    const o = all.filter((k) => k !== dragK);
+    o.splice(o.indexOf(li.dataset.k) + (down ? 1 : 0), 0, dragK);
+    dragK = '';
+    cfg.ntOrder = o;
+    save();
+    draw();
+    renderArrange();
+});
+arr.addEventListener('dragend', () => (dragK = ''));
+// ---------- background ----------
+let shownPhoto = '';
+async function applyBg(next = false) {
+    const root = document.documentElement.style;
+    root.setProperty('--desk', cfg.deskC1);
+    root.setProperty('--desk2', cfg.deskC2);
+    const bg = $('#bg'), cr = $('#credit');
+    if (cfg.ntBg !== 'photo') {
+        document.body.classList.remove('photo');
+        bg.style.backgroundImage = '';
+        bg.classList.remove('on');
+        cr.hidden = true;
+        shownPhoto = '';
+        return;
+    }
+    document.body.classList.add('photo');
+    try {
+        const { cur, upcoming } = await currentPhoto(cfg, next);
+        if (cur.id !== shownPhoto)
+            await paint(cur);
+        if (upcoming)
+            new Image().src = sized(upcoming); // the next one is ready when you need it
+    }
+    catch (e) {
+        cr.hidden = false;
+        cr.innerHTML = `<span>${esc(e.message || 'Couldn\'t load a photo.')}</span> <button class="lnk" id="phretry">Try again</button>`;
+        $('#phretry').onclick = () => applyBg(true);
+    }
 }
+function paint(p) {
+    const bg = $('#bg'), cr = $('#credit');
+    shownPhoto = p.id;
+    bg.style.backgroundColor = p.color; // Unsplash's average color while the photo loads
+    return new Promise((done) => {
+        const img = new Image();
+        img.onload = () => { bg.classList.remove('on'); bg.style.backgroundImage = `url("${img.src}")`; requestAnimationFrame(() => bg.classList.add('on')); done(); };
+        img.onerror = () => done();
+        img.src = sized(p);
+        const c = credit(p);
+        cr.hidden = false;
+        cr.innerHTML = `Photo by <a href="${esc(c.profile)}">${esc(p.name)}</a> on <a href="${esc(c.unsplash)}">Unsplash</a> <button class="ic" id="phnext" aria-label="Show the next photo" title="Next photo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+        if (p.alt)
+            bg.setAttribute('aria-label', p.alt);
+        $('#phnext').onclick = () => applyBg(true);
+    });
+}
+out.innerHTML = skeleton('Loading…');
 show();

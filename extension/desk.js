@@ -565,7 +565,7 @@ async function renderSettings() {
     </details>
     <details class="fold" data-fold="ai" ${folds.ai ? 'open' : ''}><summary>AI <span class="tag">Testing</span></summary>
     <section class="sg">
-    ${chk('aiOn', 'Use AI features', 'Talks only to a model server you run yourself. Off = no network requests at all.' + (needsDataConsent ? ' Firefox will ask you to allow sending page content and browsing activity to it.' : '') + ' With it on, ✦ Focus gathers the sheets for what you\'re working on and new tabs suggest pages.')}
+    ${chk('aiOn', 'Use AI features', 'Talks only to a model server you run yourself. Off = nothing goes to any model server.' + (needsDataConsent ? ' Firefox will ask you to allow sending page content and browsing activity to it.' : '') + ' With it on, ✦ Focus gathers the sheets for what you\'re working on and new tabs suggest pages.')}
     ${aiFields}</section>
     ${cfg.aiOn ? `<section class="sg"><h3>Models and search server</h3>
     ${field('aiChatModel', 'Chat model', 'The Ollama model that writes names and queries.')}
@@ -598,6 +598,11 @@ async function renderSettings() {
     ${chk('trail', 'Keep a trail of the pages I read', 'Pages you read for 20 seconds or more, only on this computer (the last ' + (2000).toLocaleString() + '). A new tab shows your trail and the pages worth picking back up. Turning it off deletes it.')}
     <p class="stat">${trailN} pages so far.</p>
     <button class="btn" id="cleartrail">Clear my trail</button></section>
+
+    <section class="sg"><h3>New tab page</h3>
+    ${rad('ntBg', 'plain', 'Desk colors in the background')}
+    ${rad('ntBg', 'photo', 'A photo from Unsplash in the background', 'Loads a photo through cloudstructured.com from Unsplash, so it makes network requests. Pick a topic with Arrange on a new tab.')}
+    <p class="stat">To reorder, fold or turn off sections on the new tab page, press Arrange there.</p></section>
 
 
     <details class="fold" data-fold="more" ${folds.more ? 'open' : ''}><summary>Shortcuts and memory</summary>
@@ -676,6 +681,8 @@ async function renderSettings() {
         render();
         if (k === 'earlier')
             sync(false);
+        if (k === 'ntBg' && cfg.ntBg !== 'photo')
+            api.storage.local.remove('ntPhoto'); // forget saved photos
         if (k === 'aiOn')
             renderSettings(); // un-grey the AI-only switches
     };

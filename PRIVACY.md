@@ -2,20 +2,21 @@
 
 _Last updated: December 11, 2026_
 
-**Einstein's Desk keeps everything on your computer. It sends nothing to us or anyone else.**
+**Einstein's Desk keeps everything on your computer. It sends nothing to us or anyone else, unless you turn on one of the optional features below that need the network.**
 
 ## What it stores, and where
 To show your tabs as sheets on a desk, the extension saves, **only in your browser's local storage**:
 - a small picture of the top of each open tab (about 320×240 pixels)
 - tab titles and web addresses, read from the browser to label the sheets
 - your desk layout (stack names, sheet positions), focus mat list, and settings
+- the pages you pin to the new tab page and the pages you hide from it, and how you arranged its sections
 - your **trail**: the pages you read for 20 seconds or more (address, title, how long, and which page you came from), the last 2,000 at most. The new tab page uses it to show your trail and the pages worth picking back up. You can turn the trail off in Settings, which deletes it, and Settings has a "Clear my trail" button.
 
 Pictures are deleted when you close the tab. Removing the extension deletes all of it.
 
 ## What it does not do
 - No accounts, no analytics, no ads, no tracking.
-- Nothing is sent over the network, unless you turn on AI features (see below).
+- Nothing is sent over the network, unless you turn on AI features or a photo background for the new tab page (see below).
 - Nothing is sold or shared.
 
 ## Why it asks for these permissions
@@ -54,6 +55,12 @@ If you use a beta key, the server address is `ai.cloudstructured.com`, run by th
 - **Your key:** stored only in your browser. You can remove it in Settings, and the developer can turn it off at any time. To have your beta signup details deleted, write to the address below.
 
 **Browsing history** is never read unless you turn on "Also suggest from my browsing history" in Settings. Only then does the extension ask the browser for history access, and turning the switch off gives that access back.
+
+## New tab photo background (opt-in)
+The new tab page can show a photo from [Unsplash](https://unsplash.com) behind it. This is off by default. If you turn it on (Arrange on a new tab, or the desk's settings):
+- The extension asks `cloudstructured.com`, run by the developer of Einstein's Desk, for a few photos on the topic you picked from a fixed list (such as Nature or Ocean). That server passes the request on to Unsplash with the developer's Unsplash key, and tells Unsplash when a photo is shown, as Unsplash requires. It sends nothing about you or your tabs, keeps no logs, and uses your IP address only to limit how many requests one address can make in a minute.
+- Your browser then loads the photo straight from Unsplash's image server (`images.unsplash.com`), so Unsplash sees your IP address, like any website you visit. Unsplash's own [privacy policy](https://unsplash.com/privacy) applies to that.
+- The photo details (address, photographer's name, links) are kept in your browser's local storage so the same photo can stay for an hour or a day. Turning the photo off deletes them.
 
 The extension replaces the new tab page with its own. It shows your trail and the pages you spent the most time on lately, all read from your own browser. With AI on, it also suggests pages you might have missed.
 

@@ -11,6 +11,8 @@ A browser extension that shows open tabs as sheets of paper on a desk instead of
 - `core/`: Rust → `wasm32-unknown-unknown`, **no dependencies, no wasm-bindgen**. Raw exports: `alloc`, `dealloc`, `downscale`, `dhash`, `hamming`.
 - `prototype/desk.html`: clickable design prototype with fake sites (published as a claude.ai artifact).
 - `test/harness.html`: runs the real desk page against a fake `chrome.*` API. Serve the repo root (`python3 -m http.server 8765`) and open `/test/harness.html`.
+- `test/newtab-harness.html`: the same for the new tab page, with a made-up trail and pins (`?photo=1` starts with the photo background on).
+- `src/photo.ts`: the optional Unsplash new tab background. The Unsplash key lives only in the `photo-proxy` worker (cloudstructured-site repo); never put one in the extension.
 - `docs/how-to-integrate-ai.md`: the user's plan for AI features (focus prompt, recaps, missed-idea suggestions, local model).
 - `docs/store.md`: how to publish to each store. `PRIVACY.md`: the privacy policy (keep it true when features change).
 - `TODO.md`: the running to-do list. Keep it updated when features land or get requested.

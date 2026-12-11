@@ -7,10 +7,14 @@
 <link rel="stylesheet" href="newtab.css">
 </head>
 <body>
+<div id="bg" role="img" aria-label=""></div>
 <main>
-  <header><h1>Einstein's Desk</h1><div class="hbtns"><button class="btn" id="settings">Settings</button><button class="btn" id="desk">Open the desk</button></div></header>
+  <header><h1>Einstein's Desk</h1><div class="hbtns"><button class="btn" id="arrbtn" aria-expanded="false" aria-controls="arrange">Arrange</button><button class="btn" id="settings">Settings</button><button class="btn" id="desk">Open the desk</button></div></header>
   <div id="out"><p class="sub">Loading…</p></div>
 </main>
+<aside id="arrange" role="dialog" aria-labelledby="arrtitle" hidden></aside>
+<p id="credit" hidden></p>
+<div id="toast" role="status" hidden></div>
 <script type="module" src="newtab.js"></script>
 </body>
 </html>
