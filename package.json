@@ -1,0 +1,14 @@
+{
+  "name": "einsteins-desk",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p .",
+    "check": "tsc -p . --noEmit",
+    "watch": "tsc -p . --watch"
+  },
+  "devDependencies": {
+    "@types/firefox-webext-browser": "143.0.1",
+    "typescript": "7.0.2"
+  }
+}

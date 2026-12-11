@@ -1,0 +1,20 @@
+{
+  // src/*.ts compiles 1:1 to extension/*.js: plain ES modules, no bundler, comments kept.
+  // The compiled files are checked in so the extension loads without a build (like core.wasm).
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["firefox-webext-browser"],
+    "rootDir": "src",
+    "outDir": "extension",
+    "strict": true,
+    "noImplicitAny": true,
+    "removeComments": false,
+    "newLine": "lf",
+    "skipLibCheck": true,
+    "noEmitOnError": true
+  },
+  "include": ["src"]
+}
