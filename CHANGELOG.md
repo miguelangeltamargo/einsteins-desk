@@ -15,6 +15,7 @@ the extension, not for developers. The release workflow turns Unreleased into th
 - **Trail map.** See the pages you read as an interactive map, grouped by topic (or by site with AI off). Open it from the new tab page, or with the new Trail view on the desk.
 - **Stacks sidebar and details panel on the desk.** Find any stack from the sidebar; peeking at a sheet opens its details next to the desk. Turn it off in Settings.
 - **Spotlight layout for new tabs.** Just your focus, one box that finds any open tab or page you read, and your mat. Pick it under Arrange.
+- **Settings open where you are.** On the new tab page, Settings opens in a panel right there instead of taking you to the desk.
 - **Sheet size setting.** Small (the new default), Medium or Large sheets on the desk.
 
 ### Changed

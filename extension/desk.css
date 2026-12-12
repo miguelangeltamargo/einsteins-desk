@@ -513,3 +513,8 @@ body.paper #mat .matpanel .cap .dot{background:#7fd69a}
 body.paper #mat .matpanel .act{background:rgb(22 26 24/.92);color:#f4f6f5;box-shadow:0 0 0 1px rgb(255 255 255/.12),0 2px 8px rgb(0 0 0/.35)}
 body.paper #mat .matpanel .act.mt.on{background:var(--pencil);color:#161a18}
 body.paper .mathandle{background:var(--felt-hi)}
+
+/* Settings alone, inside the new tab page's drawer */
+html.settings-only body>*:not(#settings):not(#toast){display:none!important}
+html.settings-only body{background:var(--panel)}
+html.settings-only #settings{position:static;width:auto;min-height:100vh;border:0;box-shadow:none}

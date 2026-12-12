@@ -46,7 +46,29 @@ const shown = <T extends { url: string }>(a: T[]) => a.filter((x) => !hidden.has
 const skeleton = (msg: string) => `<p class="sub" role="status">${esc(msg)}</p>${'<div class="row skel" aria-hidden="true"><i></i><span><b></b><b></b></span></div>'.repeat(3)}`;
 
 $('#desk').onclick = () => api.tabs.update({ url: api.runtime.getURL('desk.html') });
-$('#settings').onclick = () => api.tabs.update({ url: api.runtime.getURL('desk.html?settings=1') });
+// Settings open right here, in a drawer that holds the desk's settings panel.
+function openSettings() {
+  let d = document.getElementById('setdrawer');
+  if (!d) {
+    d = document.createElement('div'); d.id = 'setdrawer';
+    d.innerHTML = '<div class="setscrim"></div><iframe title="Settings" src="desk.html?settings=1&only=1"></iframe>';
+    document.body.appendChild(d);
+    d.querySelector<HTMLElement>('.setscrim')!.onclick = closeSettings;
+  }
+  d.hidden = false; requestAnimationFrame(() => d!.classList.add('on'));
+  d.querySelector('iframe')!.addEventListener('load', () => d!.querySelector('iframe')!.focus(), { once: true });
+  $('#settings').setAttribute('aria-expanded', 'true');
+}
+function closeSettings() {
+  const d = document.getElementById('setdrawer'); if (!d || d.hidden) return;
+  d.remove(); $('#settings').setAttribute('aria-expanded', 'false'); $('#settings').focus();
+}
+$('#settings').onclick = openSettings;
+addEventListener('message', (e) => { if (e.origin === location.origin && e.data?.type === 'ed-settings-close') closeSettings(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSettings(); });
+// A change made in settings (here or in another tab) redraws this page.
+let setT = 0;
+api.storage.onChanged?.addListener((ch) => { if (ch.settings) { clearTimeout(setT); setT = setTimeout(() => show(), 250) as unknown as number; } });
 
 // ---------- data ----------
 async function loadMat() {
@@ -211,7 +233,7 @@ function draw() {
   const el = document.getElementById('aierr');
   if (el && failed) showError(el, failed, [
     { label: 'Try again', run: () => { failed = null; show(); } },
-    { label: 'Open settings', run: () => api.tabs.update({ url: api.runtime.getURL('desk.html?settings=1') }) },
+    { label: 'Open settings', run: openSettings },
   ]);
 }
 

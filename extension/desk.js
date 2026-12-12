@@ -953,8 +953,16 @@ async function renderKeys() {
         addEventListener('keydown', rec, true);
     };
 }
+// desk.html?settings=1&only=1 is the settings panel alone, shown in a drawer on the new tab page.
+const ONLY = new URLSearchParams(location.search).has('only');
+if (ONLY)
+    document.documentElement.classList.add('settings-only');
 function toggleSettings() {
     const box = $('#settings'), open = box.hidden;
+    if (ONLY && !open) {
+        parent.postMessage({ type: 'ed-settings-close' }, location.origin);
+        return;
+    }
     box.hidden = !open;
     $('#gear').setAttribute('aria-expanded', String(open));
     if (open)
@@ -1930,12 +1938,18 @@ getSettings(api).then((s) => { cfg = s; applyLook(); $('#mat').classList.toggle(
     .then(() => sync(true))
     .then(() => {
     const u = new URLSearchParams(location.search), f = u.get('focus');
+    if (ONLY) {
+        if ($('#settings').hidden)
+            toggleSettings();
+        return;
+    }
     if (location.search)
         history.replaceState(null, '', location.pathname);
     deskOpen({ focus: f === '1' ? true : f || undefined, q: u.get('q') || undefined, stack: u.get('stack') || undefined });
     if (u.has('settings') && $('#settings').hidden)
         toggleSettings();
 })
-    .then(() => welcome())
+    .then(() => { if (!ONLY)
+    welcome(); })
     .then(() => checkConsent())
     .then(() => api.runtime.sendMessage({ type: 'backfill' }).catch(() => { }));
