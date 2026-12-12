@@ -499,3 +499,17 @@ body.paper .sheet.sel .pg,body.paper .flash .pg{outline-color:var(--felt)}
 body.paper #fan,body.paper #focus,body.paper #pv{backdrop-filter:blur(6px)}
 body.paper .act.mt.on{color:#161a18}
 body.paper .labin{background:#fff;color:var(--ink)}
+/* Paper: the focus mat itself is felt green, the one dark surface on the light desk */
+body.paper #mat .matpanel{
+  --ink:#f4f6f5; --ink2:rgb(244 246 245/.76); --muted:rgb(244 246 245/.6); --on-light:#161a18;
+  --line:rgb(255 255 255/.12); --line2:rgb(255 255 255/.2); --line3:rgb(255 255 255/.3);
+  --fill:rgb(255 255 255/.06); --fill2:rgb(255 255 255/.1); --fill3:rgb(255 255 255/.16); --ring:rgb(255 255 255/.85);
+  color:var(--ink);color-scheme:dark}
+body.paper #mat.open .matpanel{background:linear-gradient(180deg,var(--felt-hi),var(--felt));border-color:transparent;box-shadow:0 -12px 32px -8px rgb(20 30 25/.22)}
+body.paper.mat-left #mat.open .matpanel{background:linear-gradient(90deg,var(--felt),var(--felt-hi));box-shadow:12px 0 32px -8px rgb(20 30 25/.22)}
+body.paper #mat .matpanel .btn.go:hover{background:#fff}
+body.paper #mat .matpanel .pg{box-shadow:0 0 0 1px rgb(0 0 0/.12),0 1px 2px rgb(0 0 0/.2),0 14px 28px -12px rgb(0 0 0/.5)}
+body.paper #mat .matpanel .cap .dot{background:#7fd69a}
+body.paper #mat .matpanel .act{background:rgb(22 26 24/.92);color:#f4f6f5;box-shadow:0 0 0 1px rgb(255 255 255/.12),0 2px 8px rgb(0 0 0/.35)}
+body.paper #mat .matpanel .act.mt.on{background:var(--pencil);color:#161a18}
+body.paper .mathandle{background:var(--felt-hi)}
