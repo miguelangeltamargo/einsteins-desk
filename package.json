@@ -1,15 +1,20 @@
 {
   "name": "einsteins-desk",
+  "version": "1.0.0",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "build": "tsc -p .",
     "check": "tsc -p . --noEmit",
-    "watch": "tsc -p . --watch"
+    "watch": "tsc -p . --watch",
+    "pack": "node tools/pack.mjs",
+    "lint": "node tools/pack.mjs && web-ext lint -s dist/firefox",
+    "test": "node tools/pack.mjs && node --test \"test/unit/*.test.mjs\""
   },
   "devDependencies": {
     "@types/firefox-webext-browser": "143.0.1",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "web-ext": "10.9.0"
   }
 }
