@@ -3,6 +3,56 @@
 Prototype: `prototype/desk.html` · live at https://claude.ai/artifact/RpWg36XYBBq8yvudMZmMSj
 Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO, App Store for Safari, Chrome Web Store).
 
+## Open: come back to these (reviewed Dec 12, 2026)
+Everything still unfinished that came up while building, shipping and securing the beta. Details for the older items are in the sections further down.
+
+### Ship what's built
+- [ ] Test the `site-style` branch in Zen (Paper look for desk, grid, trail map and new tab; Studio sidebar; Spotlight layout). So far only tested in headless Chrome.
+- [ ] Push the local branches `newtab-arrange` and `site-style` (site-style already contains newtab-arrange) and open a PR.
+- [ ] Merge the open PRs: einsteins-desk #3 (zen-chrome), #4 (CI); cloudstructured-site #1 (CI deploy). Whichever of #3/#4 merges second needs CHANGELOG `## [Unreleased]` lines for its changes. (#2 TypeScript is merged.)
+- [ ] Make sure zen-chrome's commits after f3b0ee2 (desk zoom, stack drag rules, privacy wording, Version 1.0.0, license, README link) are pushed to PR #3. They are also in site-style.
+- [ ] Publish the site from `~/Code/cloudstructured-site`: new email addresses, zoomable screenshots, real AMO link, Cloudstructured logos (`git push` + `npx wrangler deploy`).
+- [ ] Firefox: AMO review of 1.0.0 is pending. Fill in the listing details (screenshots, support email, homepage) while waiting.
+- [ ] Zen 1.26b: file the upstream issue about hidden tabs still drawn in the sidebar (draft in project files `zen/zen-issue-hidden-tabs.md`). Until fixed: userChrome.css workaround, and `zen.urlbar.replace-newtab=false` so Cmd+T opens our new tab.
+
+### Unsplash photo background
+Code side is done: photos are hotlinked from Unsplash's own image URLs, the proxy's `/seen` calls Unsplash's download endpoint when a photo is shown, and the credit links the photographer and Unsplash with `utm_source=einsteins_desk`.
+- [ ] Create the Unsplash app (unsplash.com/oauth/applications).
+- [ ] Deploy `photo-proxy` from `~/Code/cloudstructured-site/photo-proxy`: `npx wrangler secret put UNSPLASH_KEY`, then `npx wrangler deploy`. Commit the folder (it's untracked).
+- [ ] Load a photo in Zen and confirm the credit line and the download ping work for real; take a screenshot of it for the Production application.
+- [ ] Apply for Production (free, 5,000 requests/hour) before the store release. Demo mode is 50/hour.
+- [ ] Regenerate the site's privacy page from PRIVACY.md when photos ship; add a photo shot to the site.
+
+### Email and community
+- [ ] Beta worker still sends from `beta@cloudstructured.com` (MAIL_FROM default). Decide on `noreply@` and switch it.
+- [ ] Gmail "Send mail as" on cloudstructured@gmail.com so replies come from `einsteinsdesk@` / `contact@cloudstructured.com`.
+- [ ] Discord server (site footer says "coming soon").
+
+### Stores
+- [ ] Chrome Web Store: $5 developer account; test in real Chrome (only smoke-tested in Chrome for Testing). Check that the service worker's in-memory state survives being shut down.
+- [ ] Safari: Xcode wrapper (`xcrun safari-web-extension-converter`), test, App Store listing.
+- [ ] Trademark check on "Einstein" in the name before the bigger listings.
+- [x] PRIVACY.md beta-server retention line filled in (no more placeholder).
+
+### Desk polish and bugs
+- [x] UX audit P0s (Spread out/Group by site undo, keyboard reach, real dialogs, accent, quieter default) and P1/P2s are done.
+- [ ] Bottom focus mat squeezes sheets at narrow widths (~420px).
+- [ ] `test/harness.html` is stale: needs `getManifest`, permissions, `storage.local.remove` and `#focus` stubs.
+
+### Infrastructure and security
+- [x] AI gateway Worker (`ed-ai-gateway`), WAF rule (only chat/embed/tags/search allowed) and the signup fixes + Turnstile are deployed.
+- [ ] Renew the Cloudflare API token the beta worker uses (`CF_API_TOKEN`, Access: Service Tokens Edit) before **~Mar 10, 2027**, or Approve/Make key fail. `npx wrangler secret put CF_API_TOKEN`, no redeploy.
+- [ ] Turn on 2FA on the Cloudflare account.
+- [ ] Ollama caps on the PC via `setx` (context/length limits as a second layer behind the gateway).
+- [ ] Confirm `ssh.cloudstructured.com` is protected by Cloudflare Access.
+- [ ] Commit the uncommitted change in `~/Code/cloudstructured-site`. The checklist in `ai-gateway/README.md` there is the source of truth for what's left.
+- [ ] SearXNG: re-run the reboot test (WSL "Ubuntu Keepalive" task brings it back).
+- [ ] Ubuntu Server dual boot, at the very end. Shrinking C: is blocked by restore points.
+
+### Later / paid tier
+- [ ] Key-checking gateway with per-user accounts and billing (hosted AI tier). Until then, one Cloudflare Access service token per beta tester.
+- [ ] End-to-end encrypted sync (see **Secure sync** below).
+
 ## Done
 - [x] Desk view: sheets move one at a time, Shift + drag moves a stack, scroll over a stack to flip it
 - [x] Drop a sheet on another to stack (by overlap); name stacks when created or by clicking the name
@@ -24,7 +74,7 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
 ## Now: testing
 - [x] **Zen:** load it, browse normally for a day, fix what feels off
 - [ ] **Safari:** build the Xcode wrapper (`xcrun safari-web-extension-converter`), test
-- [ ] **Chrome:** load unpacked, test (no tab hiding there: Peek needs another approach, e.g. collapsed tab groups)
+- [ ] **Chrome:** load unpacked, test in real Chrome. (No tab hiding there: done as a collapsed "Desk" tab group, smoke-tested in Chrome for Testing.)
 - [ ] **200-tab test.** Measure the desk page's memory and the bite store with 50 / 100 / 200 tabs (about:memory in Zen, Task Manager in Chrome). Target: under ~30 MB for the desk with 200 tabs in lean mode.
 
 ## Next
@@ -33,7 +83,7 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
 - [ ] **Blank empty tab in Zen's tab list:** likely a Zen folder or split view whose tabs we hid (the group box stays). Fixed by leaving grouped tabs alone; confirm in Zen.
 - [ ] Sleep button on Zen's tab itself: extensions can't touch the tab bar. Possible later as an optional Zen mod (Sine / userChrome.js) that calls the extension.
 - [x] Icons; per-browser builds (`./build.sh` → dist/); privacy policy; publishing guide in docs/store.md
-- [ ] Publish: AMO self-distributed first, then listings (Firefox → Chrome → Safari). Usable by everyone without AI first. Listing needs: a public privacy policy URL, a support email, screenshots, Xcode for the Safari port.
+- [ ] Publish (Firefox 1.0.0 submitted to AMO Dec 11, in review): AMO first, then listings (Firefox → Chrome → Safari). Usable by everyone without AI first. Listing needs: a public privacy policy URL, a support email, screenshots, Xcode for the Safari port.
 - [ ] **Local stats (opt-in, nothing leaves the machine).** A "Stats" section in Settings with export (JSON) and delete.
   - Performance: picture save time and size, total storage, desk load time with N tabs
   - Usage: mat adds, Sleep all, searches, stacks made, going to tabs from the desk vs. the tab bar
@@ -58,20 +108,20 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
   - [x] Thought map v1: trail logging (pages read 20 s+, from/via, capped at 2,000, AI only) + new tab page (trail, Continue along your direction, You might have missed via MMR). History is an optional permission, off by default.
   - [ ] Check whether Zen/Firefox fills `referringVisitId` in history visits; if so, use it to rebuild trails from history.
   - [x] A visual map of the trail: `map.html` (Trail map), linked under "Your trail" on the new tab page. Dots = pages (size = time read, brightness = how recent), lines = how you got from one to the next, grouped by topic (AI vectors) or by site. Pan, zoom, search, Today/3 days/Week/Month. With AI on, the model names the topics.
-  - [ ] Trail map: show the map on the desk too (a third view next to Desk and Grid?).
+  - [x] Trail map on the desk: Desk / Grid / Trail switch (site-style branch).
   - [x] Background map: every 5 min and after each read, new visits go to the GPU in one batch for embeddings; suggestions are cached so a new tab opens instantly.
   - [x] Decision (Dec 10): for the beta the trail stays in the browser; the GPU only computes embeddings. Sync across devices comes soon after, as end-to-end encrypted sync (see **Secure sync** below).
   - [x] New tab = **new pages for your focus** (opt-in web search via SearXNG on the PC): model writes queries from the mat → search → drop seen pages → embeddings re-rank (MMR, max 2 per site). **Off your focus** bubbles: recent off-topic reading clustered into named topics, dimmed to the side, 1–2 new links each. Searches only when the mat changes (min 3 min) or every 30 min.
-  - [ ] Chrome: "Set my focus…" on the toolbar icon (Chrome uses `contextMenus`, not `menus`).
+  - [x] Chrome: "Set my focus…" on the toolbar icon (`contextMenus` in the Chrome build).
 - [x] **New tab page you can arrange** (Arrange button): reorder, turn off and fold sections; pin pages to a Pinned row (drag or Alt + arrows to reorder); hide pages from suggestions (with Undo, "Show hidden pages again"). New tab uses your desk colors.
 - [x] **Photo background (opt-in, off by default):** a photo from Unsplash through the `photo-proxy` worker in cloudstructured-site (key never in the extension), topic from a fixed list, new photo per tab / hour / day, credit line with links.
-  - [ ] Unsplash: create the app, set `UNSPLASH_KEY`, deploy `photo-proxy`; apply for Production (5,000/hour) before the store release.
+  - [ ] Unsplash: create the app, set `UNSPLASH_KEY`, deploy `photo-proxy`; apply for Production (5,000/hour) before the store release. Steps in **Open › Unsplash** above.
   - [ ] Regenerate the site's privacy page from PRIVACY.md when this ships.
   - [ ] Maybe later: named groups of pinned pages; open a pinned page in its open tab instead of reloading it.
 - [ ] FigJam board of the AI flows (needs the Figma connector)
 - [ ] **AI summaries** (opt-in, part of full mode). A short summary per sheet and per stack ("what was I doing here?"). Could also produce a lighter text "render" of a sheet that needs less memory than an image. Decide: on-device model vs API, privacy, cost, memory.
 - [ ] **Memory deep dive (Rust).** Beyond sleeping tabs + tiny bites: cache format, decoding only what's on screen, how aggressively to sleep tabs.
-- [ ] **Appearance customization.** Desk and mat gradients are done; still to come: sheet style, and so on.
+- [ ] **Appearance customization.** Desk and mat gradients, Paper/Classic look, sheet size (S/M/L) and Paper/Spotlight new tab are done; still to come: more sheet styles, and so on.
 - [ ] Maybe redesign the stack view (currently one long sideways row).
 
 ## Fidget toys (roadmap, not started)
