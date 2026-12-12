@@ -19,7 +19,14 @@ export const DEFAULTS = {
   matC1: '#14211b', matC2: '#0e1814',   // focus mat gradient
   mode: 'lean',         // 'lean' = top bite only; 'full' (coming) = scrollable sheets, summaries
   trail: true,          // remember pages you read (only on this computer) for the new tab page; works without AI
-  aiOn: false,          // off by default: with it off the extension makes no network requests
+  aiOn: false,          // off by default: with it off nothing goes to any model server
+  // New tab page: section order, hidden and folded sections, background.
+  ntOrder: ['mat', 'pins', 'new', 'trail', 'cont'] as string[],
+  ntOff: [] as string[],    // sections you turned off
+  ntFold: [] as string[],   // sections folded to their title
+  ntBg: 'plain',            // 'plain' = desk colors, 'photo' = a photo from Unsplash (makes network requests, opt-in)
+  ntTopic: 'nature',        // one of TOPICS in photo.ts
+  ntEvery: 'day',           // new photo on every new 'tab', every 'hour' or every 'day'
   aiEndpoint: 'http://localhost:11434',  // Ollama server; localhost = SSH tunnel to the model PC while testing
   aiKeyId: '',          // Cloudflare Access service token for a server behind Access (e.g. https://ai.example.com);
   aiKeySecret: '',      // both empty = send no key (localhost / SSH tunnel). Stored only in this browser.

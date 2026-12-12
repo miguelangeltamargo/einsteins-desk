@@ -62,6 +62,11 @@ Test order: **Zen → Safari → Chrome.** Ship to all three stores (Mozilla AMO
   - [x] Decision (Dec 10): for the beta the trail stays in the browser; the GPU only computes embeddings. Sync across devices comes soon after, as end-to-end encrypted sync (see **Secure sync** below).
   - [x] New tab = **new pages for your focus** (opt-in web search via SearXNG on the PC): model writes queries from the mat → search → drop seen pages → embeddings re-rank (MMR, max 2 per site). **Off your focus** bubbles: recent off-topic reading clustered into named topics, dimmed to the side, 1–2 new links each. Searches only when the mat changes (min 3 min) or every 30 min.
   - [ ] Chrome: "Set my focus…" on the toolbar icon (Chrome uses `contextMenus`, not `menus`).
+- [x] **New tab page you can arrange** (Arrange button): reorder, turn off and fold sections; pin pages to a Pinned row (drag or Alt + arrows to reorder); hide pages from suggestions (with Undo, "Show hidden pages again"). New tab uses your desk colors.
+- [x] **Photo background (opt-in, off by default):** a photo from Unsplash through the `photo-proxy` worker in cloudstructured-site (key never in the extension), topic from a fixed list, new photo per tab / hour / day, credit line with links.
+  - [ ] Unsplash: create the app, set `UNSPLASH_KEY`, deploy `photo-proxy`; apply for Production (5,000/hour) before the store release.
+  - [ ] Regenerate the site's privacy page from PRIVACY.md when this ships.
+  - [ ] Maybe later: named groups of pinned pages; open a pinned page in its open tab instead of reloading it.
 - [ ] FigJam board of the AI flows (needs the Figma connector)
 - [ ] **AI summaries** (opt-in, part of full mode). A short summary per sheet and per stack ("what was I doing here?"). Could also produce a lighter text "render" of a sheet that needs less memory than an image. Decide: on-device model vs API, privacy, cost, memory.
 - [ ] **Memory deep dive (Rust).** Beyond sleeping tabs + tiny bites: cache format, decoding only what's on screen, how aggressively to sleep tabs.

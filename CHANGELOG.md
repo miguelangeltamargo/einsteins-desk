@@ -10,13 +10,26 @@ the extension, not for developers. The release workflow turns Unreleased into th
 ## [Unreleased]
 
 ### Added
+- **Arrange your new tab page.** Reorder, fold or turn off its sections, pin the pages you come back to, and hide suggestions you don't want (with Undo).
+- **A photo background for new tabs (off by default).** A photo from Unsplash on a topic you pick, credited to its photographer. Turning it on makes the new tab page load photos over the network.
+
+### Changed
+- The new tab page uses your desk colours.
+
+## [1.0.0] - 2026-12-11
+
+### Added
 - **AI, if you want it (off by default).** Connect your own model server (Ollama) in Settings. With AI off, the extension makes no network requests at all.
 - **Focus prompt.** Type what you're working on and the matching sheets gather into a named stack on your focus mat. Alt+Shift+F, or right-click the toolbar icon, works from anywhere.
 - **A stack can own the focus mat.** The mat then shows only that stack until you let go of it.
 - **New tab page: pick up where you left off.** Your recent reading trail, kept only on this computer. Works without AI. With AI on, it also suggests where to go next and new pages for your focus (web search through your own search server, separate opt-in).
 - A pannable desk that grows as it fills, desk and mat colours, the mat along the bottom or the left side, and settings grouped by feature.
+- **Address bar keyword.** Type **d** and a space to search your tabs, stacks and trail.
+- **Chrome.** Where tabs can't be hidden, the tabs off your focus mat wait in a collapsed "Desk" group.
+- **Desk zoom.** Pinch, Ctrl/Cmd + scroll, the + - 0 keys or the toolbar buttons.
 
 ### Changed
+- Dragging a stack moves the whole stack; Cmd + drag or O takes its top sheet.
 - The code moved to TypeScript. Nothing changes for you; it makes mistakes easier to catch before a release.
 - Privacy policy updated for the AI features.
 

@@ -88,10 +88,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ring);outline-o
 #desk{position:relative;min-height:560px;touch-action:none}
 #desk>.sheet,#desk>.pile{position:absolute}
 .dragging{z-index:99!important;filter:drop-shadow(0 18px 18px #0006);pointer-events:none;cursor:grabbing}
-.target .pg,.pile.target .sheet:last-of-type .pg{outline:3px dashed #fff;outline-offset:4px}
+.target .pg,.pile.target .sheet[data-top] .pg{outline:3px dashed #fff;outline-offset:4px}
 .pile{width:179px;height:134px}
 .pile .sheet{position:absolute;left:0;top:0}
-.pile .sheet:not(:last-of-type) .acts{display:none}
+.pile .sheet:not([data-top]) .acts{display:none}
 .pile .cap{display:none}
 .pile .labrow{position:absolute;left:0;top:calc(100% + 12px);display:flex;gap:6px;align-items:center;z-index:2}
 .labrow .labin{position:static}
@@ -164,7 +164,7 @@ body.mat-left.drag #mat:not(.open) .mathandle{padding:16px 40px;min-height:320px
 .act.mt{opacity:0;transition:opacity var(--t1)}
 .sheet:hover .act.mt,.act.mt:focus-visible{opacity:1}
 .act.mt.on{opacity:1;background:var(--acc);color:#141714}
-.pile .sheet:not(:last-of-type) .act.mt.on{display:none}
+.pile .sheet:not([data-top]) .act.mt.on{display:none}
 @media(hover:none){.act.mt{opacity:1}}
 
 /* pinned / Essential tabs */
@@ -237,9 +237,9 @@ body.mat-bottom #toast{bottom:64px}
 
 /* keyboard: sheets and stacks take focus; their buttons show while focused */
 .sheet:focus-visible,.pile:focus-visible{outline:2px solid var(--ring);outline-offset:4px;border-radius:6px}
-.pile:focus-visible .sheet:last-of-type{outline:none}
+.pile:focus-visible .sheet[data-top]{outline:none}
 .sheet:focus-within .act.x,.sheet:focus-within .act.zz,.sheet:focus-within .act.mt,.sheet:focus-within .act.pk,
-.pile:focus-visible .sheet:last-of-type .act{opacity:1}
+.pile:focus-visible .sheet[data-top] .act{opacity:1}
 
 /* yellow belongs to the focus mat and the main action; the stack on the mat keeps a yellow label */
 .pile.onmat .lab{background:var(--acc)}
@@ -333,9 +333,13 @@ body.mat-bottom #toast{bottom:64px}
 .pmat{display:grid;place-items:center;padding:0}
 .pmat svg{width:15px;height:15px}
 .act.sk{opacity:0;transition:opacity var(--t1)}
-.sheet:hover .act.sk,.sheet:focus-within .act.sk,.pile:focus-visible .sheet:last-of-type .act.sk{opacity:1}
+.sheet:hover .act.sk,.sheet:focus-within .act.sk,.pile:focus-visible .sheet[data-top] .act.sk{opacity:1}
 @media(hover:none){.act.sk{opacity:1}}
 #stackmenu{position:fixed;z-index:300;min-width:200px;max-height:50vh;overflow-y:auto;background:#14211b;border:1px solid #ffffff26;border-radius:10px;padding:4px;box-shadow:0 10px 28px #0009}
 #stackmenu button{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;background:none;border:0;color:var(--ink);font:500 14px system-ui,sans-serif;padding:9px 10px;border-radius:7px;cursor:pointer;min-height:40px}
 #stackmenu button:hover,#stackmenu button:focus-visible{background:#ffffff1a;outline:none}
 #stackmenu small{color:var(--mute)}
+
+/* zoom control in the desk toolbar */
+.zoom{display:inline-flex;align-items:center;gap:2px}
+.zoom #zreset{min-width:56px;font-variant-numeric:tabular-nums}

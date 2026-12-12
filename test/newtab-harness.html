@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>New tab harness</title>
+<!-- Dev only: runs extension/newtab.html's UI against a fake browser API and a made-up trail.
+     Serve the repo root (python3 -m http.server 8765) and open /test/newtab-harness.html
+     Add ?photo=1 to start with the photo background on (needs the photo proxy). -->
+<link rel="stylesheet" href="../extension/newtab.css">
+<script>
+{
+  const now = Date.now(), M = 60000, ev = () => ({ addListener() {} });
+  const tabs = [
+    ['React docs: useEffect', 'https://hookguide.dev/effects'], ['Stale closure in setInterval', 'https://askcode.net/q/1'],
+    ['einsteins-desk', 'https://gitbox.io/me/einsteins-desk'], ['Lo-fi focus mix', 'https://streamtube.tv/w/9'],
+  ].map(([title, url], i) => ({ id: 100 + i, windowId: 1, title, url, discarded: i === 3 }));
+  const photo = new URLSearchParams(location.search).has('photo');
+  const store = {
+    mat: [100, 101, 102, 103], focus: { text: 'Fix the stale closure bug', at: now },
+    ntPins: [{ url: 'https://mail.home/', title: 'Inbox', d: 'mail.home' }, { url: 'https://cal.home/', title: 'Calendar', d: 'cal.home' }, { url: 'https://gitbox.io/me', title: 'My repos', d: 'gitbox.io' }],
+    settings: photo ? { ntBg: 'photo' } : undefined,
+  };
+  window.__store = store; window.__log = [];
+  window.chrome = {
+    tabs: {
+      query: async () => tabs.map((t) => ({ ...t })), get: async (id) => ({ ...tabs.find((t) => t.id === id) }), getCurrent: async () => ({ id: 999 }),
+      update: async (id, p) => { window.__log.push(['update', id, p]); return { id, windowId: 1 }; }, remove: async (id) => window.__log.push(['remove', id]),
+    },
+    windows: { update: async () => {} },
+    storage: { local: { get: async (k) => Object.fromEntries([].concat(k).map((x) => [x, store[x]])), set: async (o) => Object.assign(store, o), remove: async (k) => [].concat(k).forEach((x) => delete store[x]) }, onChanged: ev() },
+    runtime: { getURL: (p) => 'chrome-extension://fake/' + p, getManifest: () => ({ version: 'dev' }), onMessage: ev(), sendMessage: async () => {} },
+  };
+}
+</script>
+</head>
+<body>
+<div id="bg" role="img" aria-label=""></div>
+<main>
+  <header><h1>Einstein's Desk</h1><div class="hbtns"><button class="btn" id="arrbtn" aria-expanded="false" aria-controls="arrange">Arrange</button><button class="btn" id="settings">Settings</button><button class="btn" id="desk">Open the desk</button></div></header>
+  <div id="out"><p class="sub">Loading…</p></div>
+</main>
+<aside id="arrange" role="dialog" aria-labelledby="arrtitle" hidden></aside>
+<p id="credit" hidden></p>
+<div id="toast" role="status" hidden></div>
+<script type="module">
+  // A made-up trail, so "Your trail" and "Pick up where you left off" have something to show.
+  const { putVisit, clearVisits } = await import('../extension/db.js');
+  await clearVisits();
+  const now = Date.now(), H = 3600e3;
+  const pages = [['Working memory and ADHD', 'https://mindjournal.org/wm', 30], ['Walnut standing desk', 'https://woodshop.store/desk', 12], ['Thai basil chicken', 'https://quickpan.recipes/thai', 4],
+    ['Rust and WebAssembly', 'https://rustbook.dev/wasm', 25], ['IndexedDB in depth', 'https://webdocs.dev/idb', 18], ['Ollama on Windows', 'https://llmnotes.dev/ollama', 9],
+    ['Unsplash API guidelines', 'https://help.example/api', 3], ['Stale closure in setInterval', 'https://askcode.net/q/1', 6]];
+  for (const [i, [title, url, mins]] of pages.entries()) await putVisit({ url, title, d: new URL(url).hostname, text: '', at: now - (i + 1) * H, dwell: mins * 60000 });
+  await import('../extension/newtab.js');
+</script>
+</body>
+</html>
