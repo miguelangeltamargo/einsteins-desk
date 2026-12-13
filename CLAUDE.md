@@ -6,12 +6,18 @@ A browser extension that shows open tabs as sheets of paper on a desk instead of
 - `src/*.ts`: the extension's code, in TypeScript. `tsc` compiles each file 1:1 into `extension/*.js` (readable, comments kept, no bundler). **Edit `src/`, never `extension/*.js`**, then run `npm run build`. The compiled JS is checked in so the extension loads without a build. `src/env.ts` holds the shared `api`, `esc()` and `$()`.
 - `extension/`: Manifest V3, one codebase for **Zen/Firefox, Safari, Chrome** (test in that order).
   - `background.js`: captures each tab's "bite" (top of the page) and owns the **focus mat** (`mat` in storage: up to N tab ids, most recent first; on Firefox/Zen the tab bar shows only the mat via `tabs.hide`). The desk page changes the mat only by messaging the background (`mat-add`, `mat-remove`, `mat-sleep`).
+  - `tokens.css`: the shared design tokens (type, corners, hairlines, brand colors), kept in step with the website's `site.css`. `desk.css` and `newtab.css` `@import` it; use its variables instead of new hex values.
   - `desk.html/.css/.js`: the desk + grid page. `settings.js`: shared settings and defaults. `db.js`: IndexedDB store for bites.
   - `*.js`: compiled from `src/` (see above). `core.wasm`: built from `core/`, checked in so the extension loads without a build.
 - `core/`: Rust → `wasm32-unknown-unknown`, **no dependencies, no wasm-bindgen**. Raw exports: `alloc`, `dealloc`, `downscale`, `dhash`, `hamming`.
 - `prototype/desk.html`: clickable design prototype with fake sites (published as a claude.ai artifact).
 - `test/harness.html`: runs the real desk page against a fake `chrome.*` API. Serve the repo root (`python3 -m http.server 8765`) and open `/test/harness.html`.
 - `test/newtab-harness.html`: the same for the new tab page, with a made-up trail and pins (`?photo=1` starts with the photo background on).
+- `src/map.ts` + `extension/map.html/.css`: the trail map (`test/map-harness.html` runs it with a made-up week of reading; `?ai=0` groups by site). Layout is a small force simulation run to rest before drawing, seeded so the same trail gives the same map.
+  - The desk's Trail view (Desk / Grid / Trail switch) shows `map.html?embed=1` in an iframe; `embed` hides the map's own title and "Open the desk" button.
+- Desk "studio" setting (on by default): `#side` stacks sidebar and `#insp` details panel (peek opens there instead of the modal when the window is over 900px). Sheet size on the desk is `sheetSize` (s/m/l) via the `--ds` CSS variable.
+- Desk `deskLook`: 'paper' (default, light, body.paper; tokens in tokens.css, shared with the new tab and trail map) or 'classic' (dark desk color).
+- New tab `ntLayout`: 'page' (sections, default) or 'spot' (Spotlight: find box + mat + chips). `ntBg` is the background, separate from the layout.
 - `src/photo.ts`: the optional Unsplash new tab background. The Unsplash key lives only in the `photo-proxy` worker (cloudstructured-site repo); never put one in the extension.
 - `docs/how-to-integrate-ai.md`: the user's plan for AI features (focus prompt, recaps, missed-idea suggestions, local model).
 - `docs/store.md`: how to publish to each store. `PRIVACY.md`: the privacy policy (keep it true when features change).

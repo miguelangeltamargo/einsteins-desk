@@ -15,6 +15,9 @@ export const DEFAULTS = {
     messy: false, // "Messy desk": loose sheets sit at slight angles
     matOpen: true, // the focus mat starts open, so your working set is the first thing you see
     earlier: false, // sheets you haven't touched for a day go into an "Earlier" stack
+    sheetSize: 's', // sheets on the desk: 's' small (roomy desk), 'm' medium, 'l' large
+    deskLook: 'paper', // desk, grid and trail map: 'paper' = light, like the new tab and website; 'classic' = the desk color
+    studio: true, // a sidebar of stacks on the left; peeks open in a details panel on the right
     deskC1: '#23392f', deskC2: '#1b2e26', // desk gradient (top → bottom)
     matC1: '#14211b', matC2: '#0e1814', // focus mat gradient
     mode: 'lean', // 'lean' = top bite only; 'full' (coming) = scrollable sheets, summaries
@@ -24,7 +27,9 @@ export const DEFAULTS = {
     ntOrder: ['mat', 'pins', 'new', 'trail', 'cont'],
     ntOff: [], // sections you turned off
     ntFold: [], // sections folded to their title
-    ntBg: 'plain', // 'plain' = desk colors, 'photo' = a photo from Unsplash (makes network requests, opt-in)
+    ntBg: 'paper', // 'paper' = light, like the website; 'plain' = desk colors; 'photo' = a photo from Unsplash (network, opt-in)
+    ntLayout: 'page', // 'page' = sections (default); 'spot' = Spotlight: one find box, your focus and mat, nothing else
+    ntV2: true, // set once the 'paper' look has been offered (see withDefaults)
     ntTopic: 'nature', // one of TOPICS in photo.ts
     ntEvery: 'day', // new photo on every new 'tab', every 'hour' or every 'day'
     aiEndpoint: 'http://localhost:11434', // Ollama server; localhost = SSH tunnel to the model PC while testing
@@ -46,6 +51,11 @@ export function withDefaults(saved) {
                 s[now] = s[old];
             delete s[old];
         }
+    // Dec 2026: the new tab's default look became 'paper'. Settings saved before that hold the old
+    // default 'plain'; move them over once (a later pick of 'plain' sticks, since ntV2 is then saved).
+    if (saved && !('ntV2' in s) && (s.ntBg ?? 'plain') === 'plain')
+        s.ntBg = 'paper';
+    s.ntV2 = true;
     return { ...DEFAULTS, ...s };
 }
 export async function getSettings(api) {

@@ -53,9 +53,14 @@ function applyLook() {
     document.body.classList.toggle('no-help', !cfg.showHelp);
     document.body.classList.toggle('footer', cfg.showFooter);
     document.body.classList.toggle('pan', !!cfg.deskPan);
+    document.body.classList.toggle('studio', !!cfg.studio);
+    document.body.classList.toggle('paper', cfg.deskLook !== 'classic');
+    if (!cfg.studio)
+        closeInsp();
     document.body.classList.toggle('mat-left', cfg.matSide === 'left');
     document.body.classList.toggle('mat-bottom', cfg.matSide !== 'left');
     const r = document.documentElement.style;
+    r.setProperty('--ds', String(ds()));
     r.setProperty('--desk', hex(cfg.deskC1, DEFAULTS.deskC1));
     r.setProperty('--desk2', hex(cfg.deskC2, DEFAULTS.deskC2));
     r.setProperty('--mat1', hex(cfg.matC1, DEFAULTS.matC1));
@@ -143,8 +148,10 @@ function save() {
 const saveNow = () => { clearTimeout(saveT); return api.storage.local.set({ desk: deskState() }); };
 // ---------- layout ----------
 const small = () => matchMedia('(max-width:700px)').matches;
+const DS = { s: 0.44, m: 0.5, l: 0.56 };
+const ds = () => DS[cfg.sheetSize] ?? 0.56;
 function slots(n) {
-    const sw = small() ? 128 : 179, sh = small() ? 96 : 134, cw = sw + (small() ? 20 : 34), ch = sh + (small() ? 50 : 62);
+    const sw = small() ? 128 : Math.round(320 * ds()), sh = small() ? 96 : Math.round(240 * ds()), cw = sw + (small() ? 20 : 40), ch = sh + (small() ? 50 : 66);
     const W = Math.max(view.clientWidth, 320), cols = Math.max(1, Math.floor((W - 24) / cw)), pad = Math.max(16, (W - cols * cw) / 2 + 8);
     deskH = Math.max(560, Math.ceil(n / cols) * ch + 40);
     return Array.from({ length: n }, (_, i) => [pad + (i % cols) * cw + (rnd() - 0.5) * 8, 24 + Math.floor(i / cols) * ch + (rnd() - 0.5) * 8]);
@@ -301,7 +308,8 @@ function render() {
     // Re-rendering replaces the HTML; keep the page and every stack box where you had them scrolled.
     const wy = scrollY, vx = view.scrollLeft, vy = view.scrollTop, tops = {}, fo = focusKey();
     view.querySelectorAll('.grp').forEach((g) => (tops[g.dataset.g] = g.querySelector('.gbody').scrollTop));
-    mode === 'desk' ? renderDesk() : renderGrid();
+    document.body.dataset.mode = mode;
+    mode === 'desk' ? renderDesk() : mode === 'trail' ? renderTrail() : renderGrid();
     // On narrow windows the tips move into a "?" popover.
     const help = tools.querySelector('.help');
     if (help)
@@ -321,6 +329,8 @@ function render() {
         view.scrollLeft = deskOff;
     } // open in the top middle
     renderMat();
+    renderSide();
+    refreshInsp();
     if (fo)
         refocus(fo);
     if (pendingRename && mode === 'desk') {
@@ -368,6 +378,12 @@ function renderDesk() {
     $('#zreset').onclick = () => zoomTo(1);
     $('#bysite').onclick = () => undoable(groupBySite(), 'No loose sheets share a site.');
 }
+// Trail view: the trail map, inside the desk. Kept alive across re-renders (tabs change often).
+function renderTrail() {
+    tools.innerHTML = '<span class="help">Each dot is a page you read · click one for details · drag to pan, scroll to zoom</span>';
+    if (!view.querySelector('.trailframe'))
+        view.innerHTML = '<iframe class="trailframe" src="map.html?embed=1" title="Trail map"></iframe>';
+}
 function startRename(k) {
     const lab = view.querySelector(`.lab[data-lab="${CSS.escape(k)}"]`);
     if (!lab || !stacks[k])
@@ -392,8 +408,9 @@ function startRename(k) {
 // grid
 // Default shape: 2 rows for small stacks; big stacks spread as wide as the screen allows.
 function fitCols() {
-    const cw = small() ? 160 : 199, gutter = Math.max(innerWidth * 0.05, 16);
-    return Math.max(2, Math.floor((innerWidth - gutter * 2 - 44 + 22) / (cw + 22)));
+    const W = innerWidth - (cfg.studio && studioWide() ? 232 + (inspId != null ? 340 : 0) : 0);
+    const cw = small() ? 160 : 199, gutter = Math.max(W * 0.05, 16);
+    return Math.max(2, Math.floor((W - gutter * 2 - 44 + 22) / (cw + 22)));
 }
 const gcols = (key, n) => Math.max(1, Math.min(n, (key === '_loose' ? looseCols : stacks[key]?.cols) || Math.min(Math.ceil(n / 2), fitCols())));
 function renderGrid() {
@@ -478,7 +495,10 @@ view.addEventListener('change', (e) => { const k = e.target.dataset.rn; if (k)
 view.addEventListener('keydown', (e) => { if (e.target.dataset.rn && e.key === 'Enter')
     e.target.blur(); });
 function setMode(m) { if (m === 'desk' && mode !== 'desk')
-    centered = false; mode = m; render(); }
+    centered = false; if (m !== 'trail')
+    view.querySelector('.trailframe')?.remove(); mode = m; api.storage.local.set({ deskMode: m }); render(); }
+api.storage.local.get('deskMode').then((r) => { if (r?.deskMode && r.deskMode !== mode && ['desk', 'grid', 'trail'].includes(r.deskMode))
+    setMode(r.deskMode); }).catch(() => { });
 document.querySelectorAll('.modes button').forEach((b) => (b.onclick = () => setMode(b.dataset.m)));
 let tt;
 // Toasts with Undo stay 10 s; any toast waits while you hover it or focus its button.
@@ -509,6 +529,7 @@ async function goTo(id) {
         return;
     closeFan();
     closePreview();
+    closeInsp();
     try {
         if (canHide)
             await api.tabs.show(s.id).catch(() => { }); // it may be tucked away by Peek
@@ -523,6 +544,10 @@ function preview(id) {
     const s = byId(id);
     if (!s)
         return;
+    if (cfg.studio && studioWide()) {
+        openInsp(id);
+        return;
+    }
     const pv = $('#pv');
     pv.innerHTML = `<div class="pvbox">${sheet(s, 'tabindex="-1"')}<h2>${esc(s.t)}</h2><p>${esc(s.url)}</p><div class="pvrow"><button class="btn go" data-go="${s.id}">Go to tab</button><button class="btn" id="pvback">Back to desk</button></div></div>`;
     pv.hidden = false;
@@ -532,6 +557,154 @@ function preview(id) {
         closePreview(); };
 }
 function closePreview() { $('#pv').hidden = true; }
+// ---------- studio: stacks sidebar + details panel ----------
+// The sidebar lists the focus mat, every stack and the loose sheets. Click one to find it on the
+// desk or grid; double-click (or the fan button) fans a stack out. Peek opens the details panel.
+const studioWide = () => matchMedia('(min-width:901px)').matches;
+function ensureStudio() {
+    if (!document.getElementById('side')) {
+        const n = document.createElement('nav');
+        n.id = 'side';
+        n.setAttribute('aria-label', 'Stacks');
+        $('#view').before(n);
+    }
+    if (!document.getElementById('insp')) {
+        const a = document.createElement('aside');
+        a.id = 'insp';
+        a.hidden = true;
+        a.setAttribute('aria-label', 'Sheet details');
+        $('#view').after(a);
+    }
+}
+const hh = () => document.documentElement.style.setProperty('--hh', $('header').getBoundingClientRect().bottom + 'px');
+new ResizeObserver(hh).observe(document.querySelector('header'));
+addEventListener('scroll', hh, { passive: true });
+function renderSide() {
+    if (!cfg.studio)
+        return;
+    ensureStudio();
+    const side = $('#side'), items = matIds.map(byId).filter(Boolean), own = matStack && stacks[matStack];
+    const loose = S.filter((s) => !s.st), keys = Object.keys(stacks).sort((a, b) => Math.max(...stacks[b].order.map((id) => byId(id)?.at || 0)) - Math.max(...stacks[a].order.map((id) => byId(id)?.at || 0)));
+    const row = (attrs, icon, name, n, extra = '') => `<div class="srow"><button class="sbtn" ${attrs}>${icon}<span class="sname">${name}</span><span class="sn">${n}</span></button>${extra}</div>`;
+    const ico = (k) => { const top = byId(stacks[k].order[0]); return `<span class="sico">${top ? fav(top) : '<i></i>'}</span>`; };
+    side.innerHTML = `<div class="sgrp">${row(`data-side="_mat" aria-pressed="${$('#mat').classList.contains('open')}"`, '<span class="sico matico"></span>', own ? esc(own.name) : 'Focus mat', own ? items.length : `${items.length}/${cfg.matSize}`)}</div>
+    <div class="sgrp"><h3>Stacks <small>${keys.length || ''}</small></h3>${keys.map((k) => row(`data-side="${esc(k)}" title="Show it. Double-click to fan it out."`, ico(k), esc(stacks[k].name) + (k === matStack ? ' <em>on mat</em>' : ''), (q ? stacks[k].order.map(byId).filter((s) => s && hit(s)).length + '/' : '') + stacks[k].order.length, `<button class="sfan" data-sfan="${esc(k)}" aria-label="Fan out ${esc(stacks[k].name)}" data-tip="Fan it out"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="8" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13" y="7" width="8" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>`)).join('') || '<p class="snone">Drop a sheet on another to make a stack.</p>'}
+    ${row('data-side="_loose"', '<span class="sico looseico"></span>', 'Loose sheets', loose.length)}
+    ${ES.length && cfg.pinned !== 'hide' ? row('data-side="_pinned"', '<span class="sico pinico"></span>', 'Pinned tabs', ES.length) : ''}</div>
+    <div class="sgrp sfoot"><a class="sbtn" href="map.html" target="_blank"><span class="sico mapico"></span><span class="sname">Trail map</span></a></div>`;
+}
+function reveal(k) {
+    if (k === '_mat') {
+        $('#mathandle').click();
+        renderSide();
+        return;
+    }
+    if (mode === 'trail')
+        setMode('desk');
+    const smooth = calm.matches ? 'auto' : 'smooth';
+    let el = null;
+    if (mode === 'grid')
+        el = view.querySelector(`.grp[data-g="${CSS.escape(k)}"]`);
+    else if (k === '_loose')
+        el = byRecent().filter((s) => !s.st).map((s) => view.querySelector(`#desk>.sheet[data-id="${s.id}"]`)).find(Boolean) || null;
+    else if (k === '_pinned') {
+        const d = view.querySelector('.essline');
+        if (d && !d.open)
+            d.open = true;
+        el = view.querySelector('.essline,.essboxes');
+    }
+    else
+        el = view.querySelector(`.pile[data-pile="${CSS.escape(k)}"]`);
+    if (!el) {
+        toast(q ? 'Nothing there matches your search.' : 'That is empty right now.');
+        return;
+    }
+    el.scrollIntoView({ behavior: smooth, block: 'center', inline: mode === 'grid' ? 'start' : 'center' });
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 1400);
+    if (el.matches('[tabindex="0"]'))
+        el.focus({ preventScroll: true });
+}
+document.addEventListener('click', (e) => {
+    const f = e.target.closest('[data-sfan]');
+    if (f) {
+        openFan(f.dataset.sfan);
+        return;
+    }
+    const b = e.target.closest('[data-side]');
+    if (b)
+        reveal(b.dataset.side);
+});
+document.addEventListener('dblclick', (e) => {
+    const b = e.target.closest('[data-side]');
+    if (b && stacks[b.dataset.side])
+        openFan(b.dataset.side);
+});
+let inspId = null, inspRun = 0;
+const mins = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? 'under a minute' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+function openInsp(id) { inspId = id; ensureStudio(); $('#insp').hidden = false; document.body.classList.add('insp-open'); refreshInsp(true); }
+function closeInsp() {
+    if (inspId == null)
+        return;
+    const id = inspId;
+    inspId = null;
+    document.body.classList.remove('insp-open');
+    const a = document.getElementById('insp');
+    if (a)
+        a.hidden = true;
+    markSel();
+    view.querySelector(`.sheet[data-id="${id}"][tabindex="0"]`)?.focus({ preventScroll: true });
+}
+const markSel = () => document.querySelectorAll('.sheet').forEach((x) => x.classList.toggle('sel', inspId != null && +x.dataset.id === inspId));
+function refreshInsp(first = false) {
+    if (inspId == null)
+        return;
+    const s = byId(inspId);
+    if (!s) {
+        closeInsp();
+        return;
+    }
+    const a = $('#insp'), st = s.st ? stacks[s.st] : null, run = ++inspRun;
+    a.innerHTML = `<div class="ihead"><span>Details</span><button class="gear" id="iclose" aria-label="Close details" title="Close (Esc)">${IC.x}</button></div>
+    <div class="ipic">${face(s)}</div>
+    <h2>${esc(s.t)}</h2>
+    <p class="isite">${fav(s)}<span>${esc(s.d)}</span></p>
+    <div class="iacts"><button class="btn go" data-go="${s.id}">Go to tab</button>${s.pinned || s.grouped ? '' : `<button class="btn" data-act="mat" data-id="${s.id}">${onMat(s) ? 'Take off the mat' : 'Put on the mat'}</button>`}</div>
+    <dl class="imeta">
+      <div><dt>Status</dt><dd>${s.active ? 'Open now' : s.live ? '<i class="dot"></i>Loaded' : 'Asleep'}</dd></div>
+      <div><dt>Last used</dt><dd>${ago(s)}</dd></div>
+      <div><dt>Stack</dt><dd>${s.pinned ? 'Pinned' : st ? esc(st.name) : 'Loose'}</dd></div>
+      <div><dt>Focus mat</dt><dd>${onMat(s) ? 'On the mat' : 'Not on it'}</dd></div>
+    </dl>
+    <div class="irow">${s.pinned || s.grouped ? '' : `<button class="btn" data-act="stackto" data-id="${s.id}">Move to stack</button>`}${canSleep && s.live && !s.active ? `<button class="btn" data-act="sleep" data-id="${s.id}">Sleep</button>` : ''}<button class="btn" data-act="close" data-id="${s.id}">Close tab</button></div>
+    <section class="itrail" id="itrail"></section>
+    <p class="iurl">${esc(s.url)}</p>`;
+    a.querySelector('[data-go]').onclick = () => goTo(s.id);
+    $('#iclose').onclick = closeInsp;
+    markSel();
+    if (first)
+        $('#iclose').focus({ preventScroll: true });
+    if (!cfg.trail)
+        return;
+    recentVisits().then((vs) => {
+        if (run !== inspRun)
+            return;
+        const mine = vs.filter((v) => v.url === s.url), led = vs.filter((v) => v.from === s.url && v.url !== s.url);
+        const from = mine.find((v) => v.from && v.from !== s.url)?.from, fromV = from ? vs.find((v) => v.url === from) : null;
+        if (!mine.length && !led.length) {
+            $('#itrail').innerHTML = '<h3>From your trail</h3><p class="snone">Not on your trail yet. Pages join it after 20 seconds of reading.</p>';
+            return;
+        }
+        const link = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t || host(u))}</a>`;
+        const seen = new Set(), next = led.filter((v) => !seen.has(v.url) && seen.add(v.url)).slice(0, 3);
+        $('#itrail').innerHTML = `<h3>From your trail</h3><dl class="imeta">
+      ${mine.length ? `<div><dt>Read</dt><dd>${mins(mine.reduce((n, v) => n + v.dwell, 0))}${mine.length > 1 ? ` over ${mine.length} visits` : ''}</dd></div>` : ''}
+      ${from ? `<div><dt>Came from</dt><dd>${link(from, fromV?.title || '')}</dd></div>` : ''}
+      ${next.length ? `<div><dt>Led to</dt><dd>${next.map((v) => link(v.url, v.title)).join('<br>')}</dd></div>` : ''}</dl>`;
+    }).catch(() => { });
+}
 // ---------- settings ----------
 async function renderSettings() {
     const bites = await allBites().catch(() => []);
@@ -557,6 +730,13 @@ async function renderSettings() {
     <section class="sg">
     ${grad('deskC1', 'deskC2', 'Desk color')}
     ${grad('matC1', 'matC2', 'Mat color')}
+    ${rad('deskLook', 'paper', 'Paper', 'Light and quiet, like the new tab page and the website.')}
+    ${rad('deskLook', 'classic', 'Classic', 'Your desk color, below.')}
+    <p class="stat">Sheet size on the desk:</p>
+    ${rad('sheetSize', 's', 'Small: more open desk')}
+    ${rad('sheetSize', 'm', 'Medium')}
+    ${rad('sheetSize', 'l', 'Large')}
+    ${chk('studio', 'Sidebar and details panel', 'A list of your stacks on the left. Peeking at a sheet opens its details on the right, next to the desk. Needs a window wider than 900 pixels.')}
     ${chk('messy', 'Messy desk', 'Loose sheets and stacks sit at slight angles, like real paper.')}
     ${chk('showTitle', 'Show the title')}
     ${chk('showHelp', 'Show tips next to the buttons')}
@@ -600,6 +780,10 @@ async function renderSettings() {
     <button class="btn" id="cleartrail">Clear my trail</button></section>
 
     <section class="sg"><h3>New tab page</h3>
+    ${rad('ntLayout', 'page', 'Full page: your mat, pins, trail and more')}
+    ${rad('ntLayout', 'spot', 'Spotlight: one find box and your focus mat', 'Everything else stays out of the way.')}
+    <p class="stat">Background:</p>
+    ${rad('ntBg', 'paper', 'Paper: light, like the Einstein\'s Desk website')}
     ${rad('ntBg', 'plain', 'Desk colors in the background')}
     ${rad('ntBg', 'photo', 'A photo from Unsplash in the background', 'Loads a photo through cloudstructured.com from Unsplash, so it makes network requests. Pick a topic with Arrange on a new tab.')}
     <p class="stat">To reorder, fold or turn off sections on the new tab page, press Arrange there.</p></section>
@@ -769,8 +953,16 @@ async function renderKeys() {
         addEventListener('keydown', rec, true);
     };
 }
+// desk.html?settings=1&only=1 is the settings panel alone, shown in a drawer on the new tab page.
+const ONLY = new URLSearchParams(location.search).has('only');
+if (ONLY)
+    document.documentElement.classList.add('settings-only');
 function toggleSettings() {
     const box = $('#settings'), open = box.hidden;
+    if (ONLY && !open) {
+        parent.postMessage({ type: 'ed-settings-close' }, location.origin);
+        return;
+    }
     box.hidden = !open;
     $('#gear').setAttribute('aria-expanded', String(open));
     if (open)
@@ -904,6 +1096,10 @@ document.addEventListener('keydown', (e) => {
         return;
     if (e.key === 'Escape' && !$('#pv').hidden) {
         closePreview();
+        return;
+    }
+    if (e.key === 'Escape' && inspId != null && $('#settings').hidden && $('#fan').hidden) {
+        closeInsp();
         return;
     }
     if (e.key === 'Escape' && !$('#settings').hidden) {
@@ -1742,12 +1938,18 @@ getSettings(api).then((s) => { cfg = s; applyLook(); $('#mat').classList.toggle(
     .then(() => sync(true))
     .then(() => {
     const u = new URLSearchParams(location.search), f = u.get('focus');
+    if (ONLY) {
+        if ($('#settings').hidden)
+            toggleSettings();
+        return;
+    }
     if (location.search)
         history.replaceState(null, '', location.pathname);
     deskOpen({ focus: f === '1' ? true : f || undefined, q: u.get('q') || undefined, stack: u.get('stack') || undefined });
     if (u.has('settings') && $('#settings').hidden)
         toggleSettings();
 })
-    .then(() => welcome())
+    .then(() => { if (!ONLY)
+    welcome(); })
     .then(() => checkConsent())
     .then(() => api.runtime.sendMessage({ type: 'backfill' }).catch(() => { }));

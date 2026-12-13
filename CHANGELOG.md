@@ -12,9 +12,14 @@ the extension, not for developers. The release workflow turns Unreleased into th
 ### Added
 - **Arrange your new tab page.** Reorder, fold or turn off its sections, pin the pages you come back to, and hide suggestions you don't want (with Undo).
 - **A photo background for new tabs (off by default).** A photo from Unsplash on a topic you pick, credited to its photographer. Turning it on makes the new tab page load photos over the network.
+- **Trail map.** See the pages you read as an interactive map, grouped by topic (or by site with AI off). Open it from the new tab page, or with the new Trail view on the desk.
+- **Stacks sidebar and details panel on the desk.** Find any stack from the sidebar; peeking at a sheet opens its details next to the desk. Turn it off in Settings.
+- **Spotlight layout for new tabs.** Just your focus, one box that finds any open tab or page you read, and your mat. Pick it under Arrange.
+- **Settings open where you are.** On the new tab page, Settings opens in a panel right there instead of taking you to the desk.
+- **Sheet size setting.** Small (the new default), Medium or Large sheets on the desk.
 
 ### Changed
-- The new tab page uses your desk colours.
+- **A new look: Paper.** The desk, grid, new tab page and trail map share one light, quiet style that matches the website. The dark desk colours are still there as Classic (Settings → Appearance), and as a new tab background.
 
 ## [1.0.0] - 2026-12-11
 

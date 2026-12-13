@@ -18,7 +18,7 @@ for people who use the extension. Each item is a list line so the website can sh
 ## Next
 - [ ] Stacks survive a browser restart
 - [ ] "Where you left off" recap when you come back to a stack
-- [ ] A visual map of your reading trail on the desk
+- [x] A visual map of your reading trail on the desk
 - [ ] Set my focus from the toolbar icon in Chrome
 - [ ] Keyboard access for every sheet and panel
 - [ ] Local stats you can export or delete (nothing leaves your computer)
