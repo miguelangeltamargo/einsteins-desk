@@ -9,6 +9,8 @@ the extension, not for developers. The release workflow turns Unreleased into th
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-14
+
 ### Added
 - **Arrange your new tab page.** Reorder, fold or turn off its sections, pin the pages you come back to, and hide suggestions you don't want (with Undo).
 - **A photo background for new tabs (off by default).** A photo from Unsplash on a topic you pick, credited to its photographer. Turning it on makes the new tab page load photos over the network.
