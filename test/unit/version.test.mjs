@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { nextVersion, rollChangelog, notesFor } from '../../tools/version.mjs';
+import { nextVersion, rollChangelog, notesFor, plainNotes } from '../../tools/version.mjs';
 
 test('nextVersion() bumps each part', () => {
   assert.equal(nextVersion('0.1.9', 'patch'), '0.1.10');
@@ -31,4 +31,9 @@ test('the real CHANGELOG.md has an Unreleased section and the current version', 
   const v = JSON.parse(readFileSync('extension/manifest.json', 'utf8')).version;
   assert.match(text, /^## \[Unreleased\]/m);
   assert.ok(notesFor(text, v).trim(), `CHANGELOG.md has notes for ${v}`);
+});
+
+test('plainNotes() turns a changelog section into plain text for addons.mozilla.org', () => {
+  const md = '### Added\n- **Zoom.** Pinch or `Ctrl` + scroll. See [docs](https://x.example).\n\n### Fixed\n- A bug\n';
+  assert.equal(plainNotes(md), 'Added:\n• Zoom. Pinch or Ctrl + scroll. See docs (https://x.example).\n\nFixed:\n• A bug');
 });

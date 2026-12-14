@@ -23,11 +23,11 @@ Run the same thing locally: `npm ci && npm run check && npm test && npm run lint
 If `main` gets branch protection later, allow GitHub Actions to push to it, or the release step can't push its commit.
 
 ## Store uploads (optional, off by default)
-The first submission to each store is done by hand on the store's website (listing, screenshots, privacy forms). After that, the Release workflow can upload new versions when you tick the boxes. Each needs secrets in **Settings → Secrets and variables → Actions → New repository secret**:
+The first submission to each store is done by hand on the store's website (listing, screenshots, privacy forms). Firefox's first version (1.0.0) is approved, so from 1.1.0 on, the Release workflow sends each new version to Mozilla. Chrome uploads need the box ticked. Each needs secrets in **Settings → Secrets and variables → Actions → New repository secret**:
 
-**Mozilla Add-ons** (tick "Submit to Mozilla Add-ons")
-- `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`: from https://addons.mozilla.org/developers/addon/api/key/
-- The version goes to Mozilla's review queue with the source zip attached.
+**Mozilla Add-ons** ("Submit to Mozilla Add-ons" is ticked by default; without the secrets it's skipped with a warning)
+- `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`: from https://addons.mozilla.org/en-US/developers/addon/api/key/ ("JWT issuer" and "JWT secret")
+- The new version goes to Mozilla's review queue with the source zip and its CHANGELOG notes as the release notes. It's live once Mozilla approves it. Firefox and Zen then update people automatically.
 
 **Chrome Web Store** (tick "Upload to the Chrome Web Store")
 - `CWS_EXTENSION_ID`: the item id from the developer dashboard
