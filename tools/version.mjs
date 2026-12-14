@@ -4,6 +4,8 @@
 //        set the version in manifest.json, package.json and package-lock.json, and turn the
 //        "## [Unreleased]" part of CHANGELOG.md into "## [1.2.3] - YYYY-MM-DD"
 //   node tools/version.mjs notes [1.2.3]        print that version's CHANGELOG.md section (release notes)
+//   node tools/version.mjs amo-metadata [1.2.3] print the JSON web-ext sign --amo-metadata takes: that version's
+//                                               notes as plain text, shown on addons.mozilla.org as "Release notes"
 // The manifest is the source of truth: stores read the version from there.
 import { readFileSync, writeFileSync } from 'node:fs';
 
@@ -37,10 +39,27 @@ export function notesFor(text, version) {
   return m[1].trim() + '\n';
 }
 
+// AMO shows release notes as plain text, so drop the Markdown but keep the bullets and group names.
+export function plainNotes(md) {
+  return md
+    .replace(/^#{1,6}\s+(.+)$/gm, '$1:')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 ($2)')
+    .replace(/^- /gm, '• ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, 3000); // AMO limit is generous; keep it readable
+}
+
 function main([cmd, arg]) {
   const manifest = readJson(MANIFEST);
   if (cmd === 'current') return console.log(manifest.version);
   if (cmd === 'notes') return process.stdout.write(notesFor(readFileSync(LOG, 'utf8'), arg || manifest.version));
+  if (cmd === 'amo-metadata') {
+    const notes = plainNotes(notesFor(readFileSync(LOG, 'utf8'), arg || manifest.version));
+    return console.log(JSON.stringify({ version: { release_notes: { 'en-US': notes } } }, null, 2));
+  }
   if (cmd === 'bump') {
     const v = nextVersion(manifest.version, arg || 'patch');
     const date = new Date().toISOString().slice(0, 10);
@@ -51,7 +70,7 @@ function main([cmd, arg]) {
     writeFileSync(LOG, log);
     return console.log(v);
   }
-  console.error('usage: node tools/version.mjs current | bump patch|minor|major|x.y.z | notes [x.y.z]');
+  console.error('usage: node tools/version.mjs current | bump patch|minor|major|x.y.z | notes [x.y.z] | amo-metadata [x.y.z]');
   process.exit(2);
 }
 

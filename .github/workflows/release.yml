@@ -24,7 +24,7 @@ on:
       submit_firefox:
         description: Submit to Mozilla Add-ons (needs AMO_JWT_ISSUER and AMO_JWT_SECRET)
         type: boolean
-        default: false
+        default: true
       submit_chrome:
         description: Upload to the Chrome Web Store (needs the CWS_* secrets)
         type: boolean
@@ -111,11 +111,19 @@ jobs:
           WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
         run: |
           v=${{ steps.bump.outputs.version }}
-          if [ -z "$WEB_EXT_API_KEY" ] || [ -z "$WEB_EXT_API_SECRET" ]; then echo "::error::Add AMO_JWT_ISSUER and AMO_JWT_SECRET secrets first (docs/release.md)"; exit 1; fi
-          # Listed = goes to Mozilla's review queue; approval can take days, so don't wait for it here.
+          if [ -z "$WEB_EXT_API_KEY" ] || [ -z "$WEB_EXT_API_SECRET" ]; then
+            echo "::warning::Not sent to Mozilla: add the AMO_JWT_ISSUER and AMO_JWT_SECRET secrets (docs/release.md). The GitHub Release is done; upload einsteins-desk-$v-firefox.zip by hand."
+            exit 0
+          fi
+          # Listed = the public addons.mozilla.org page. The new version goes to Mozilla's review queue
+          # with the source zip and this version's CHANGELOG notes; it goes live when they approve it
+          # (often minutes, sometimes days), so the workflow doesn't wait.
+          node tools/version.mjs amo-metadata "$v" > dist/amo-metadata.json
           npx web-ext sign --channel listed --source-dir dist/firefox \
             --upload-source-code "dist/einsteins-desk-$v-source.zip" \
+            --amo-metadata dist/amo-metadata.json \
             --approval-timeout 0 --artifacts-dir dist/amo
+          echo "Sent $v to Mozilla for review: https://addons.mozilla.org/en-US/developers/addon/einstein-s-desk/versions" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload to the Chrome Web Store
         if: inputs.submit_chrome
