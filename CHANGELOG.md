@@ -9,6 +9,8 @@ the extension, not for developers. The release workflow turns Unreleased into th
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-15
+
 ### Changed
 - **Sign in to the AI beta with your email.** In Settings → AI, type the model server and your email, then the 6-digit code we email you. No more access key ID and secret to copy; they're still under Advanced for servers behind Cloudflare Access.
 
