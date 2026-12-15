@@ -9,6 +9,9 @@ the extension, not for developers. The release workflow turns Unreleased into th
 
 ## [Unreleased]
 
+### Changed
+- **A light focus mat on the desk-color look.** Pick a light mat color in Settings (Mat color) and the mat switches to dark text, so a paper-white mat on the green desk is easy to read.
+
 ## [1.2.0] - 2026-12-15
 
 ### Changed

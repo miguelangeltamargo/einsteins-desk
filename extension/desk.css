@@ -523,3 +523,17 @@ body.paper .mathandle{background:var(--felt-hi)}
 html.settings-only body>*:not(#settings):not(#toast){display:none!important}
 html.settings-only body{background:var(--panel)}
 html.settings-only #settings{position:static;width:auto;min-height:100vh;border:0;box-shadow:none}
+/* Desk-color look with a light mat color (Settings → Mat color, e.g. paper on the green desk):
+   dark text on the mat, and the handle takes the mat's color so the two read as one surface. */
+body:not(.paper).mat-light #mat .matpanel{
+  --ink:#161a18; --ink2:#454b48; --muted:#6b726e;
+  --line:rgb(20 30 25/.1); --line2:rgb(20 30 25/.16); --line3:rgb(20 30 25/.24);
+  --fill:rgb(20 30 25/.04); --fill2:rgb(20 30 25/.07); --fill3:rgb(20 30 25/.1); --ring:#161a18;
+  color:var(--ink);color-scheme:light}
+body:not(.paper).mat-light #mat.open .matpanel{border-color:rgb(255 255 255/.4);box-shadow:0 -16px 40px -8px rgb(0 0 0/.45)}
+body:not(.paper).mat-light.mat-left #mat.open .matpanel{box-shadow:16px 0 40px -8px rgb(0 0 0/.45)}
+body:not(.paper).mat-light .mathandle{background:var(--mat1);color:#161a18;box-shadow:0 -6px 18px -4px rgb(0 0 0/.35)}
+body:not(.paper).mat-light .mathandle:hover{background:var(--mat2)}
+body:not(.paper).mat-light .mathandle span{color:#6b726e;opacity:1}
+body:not(.paper).mat-light #mat .matpanel .pg{box-shadow:0 0 0 1px rgb(20 30 25/.1),0 10px 24px -12px rgb(20 30 25/.35)}
+body:not(.paper).mat-light #mat .matpanel .cap .dot{background:#2f9e5b}
