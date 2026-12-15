@@ -9,6 +9,8 @@ the extension, not for developers. The release workflow turns Unreleased into th
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-15
+
 ### Fixed
 - **Grid stacks fit the window.** Stacks no longer run off the right edge, and each one shows whole rows above the mat instead of cutting the last row in half. A soft fade says there's more to scroll.
 - **Calmer sheets.** Sheets on your mat get a small yellow tab on their top edge instead of a badge over the page. Stacks show fewer, smaller buttons on hover.
