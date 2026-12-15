@@ -18,6 +18,8 @@ A browser extension that shows open tabs as sheets of paper on a desk instead of
 - Desk "studio" setting (on by default): `#side` stacks sidebar and `#insp` details panel (peek opens there instead of the modal when the window is over 900px). Sheet size on the desk is `sheetSize` (s/m/l) via the `--ds` CSS variable.
 - Desk `deskLook`: 'paper' (default, light, body.paper; tokens in tokens.css, shared with the new tab and trail map) or 'classic' (dark desk color).
 - New tab `ntLayout`: 'page' (sections, default) or 'spot' (Spotlight: find box + mat + chips). `ntBg` is the background, separate from the layout.
+- `src/zen.ts`: telling Zen from Firefox (Zen 1.26b's `getBrowserInfo()` says "Firefox" plus `zen.version`) and how off-mat tabs leave the tab bar (hidden where possible, a "Desk" group in Chrome). Zen 1.26b draws hidden tabs; Settings offers a userChrome.css line for it.
+- `src/focus.ts`: Focus by words (works with AI off), and the merge that adds obvious word matches to the AI's picks as "maybe". Settings panel (`renderSettings` in desk.ts): tabs along the top, one `.srow` per setting with a `?` that unfolds its help.
 - `src/photo.ts`: the optional Unsplash new tab background. The Unsplash key lives only in the `photo-proxy` worker (cloudstructured-site repo); never put one in the extension.
 - `docs/how-to-integrate-ai.md`: the user's plan for AI features (focus prompt, recaps, missed-idea suggestions, local model).
 - `docs/store.md`: how to publish to each store. `PRIVACY.md`: the privacy policy (keep it true when features change).

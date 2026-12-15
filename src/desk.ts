@@ -4,6 +4,8 @@ import { DEFAULTS, getSettings, saveSettings, withDefaults, type Settings } from
 import { showError } from './errui.js';
 import { testConnection, focusStack, AI_DATA, needsDataConsent, SEARCH_DATA, SIGNIN_DATA, hasDataConsent, hasSearchConsent, requestCode, verifyCode, signOutServer, type FocusResult, type FocusPick } from './ai.js';
 import { api, esc, $ as q$, type DetailedError } from './env.js';
+import { browserInfo, zenDrawsHidden, zenVersion, ZEN_CSS } from './zen.js';
+import { localFocus, mergeObvious } from './focus.js';
 type DataPerm = browser._manifest.OptionalDataCollectionPermission;
 
 // One open tab, drawn as a sheet of paper.
@@ -14,7 +16,7 @@ interface Sheet {
   x: number; y: number; r: number;
 }
 // A pile of sheets. `order` is top first; x/y is where the pile sits on the desk.
-interface Stack { name: string; order: number[]; x?: number; y?: number; cols?: number }
+interface Stack { name: string; order: number[]; x?: number; y?: number; cols?: number; focus?: string; at?: number } // focus: the words that made it (Focus); at: when
 interface Drag {
   hit: HTMLElement; el: HTMLElement; pile?: string; whole: boolean; id: number;
   dx: number; dy: number; x0: number; y0: number; moved: boolean;
@@ -138,6 +140,7 @@ async function sync(initial = false) {
   render();
   if (!$("#fan").hidden) renderFan();
   if (initial) save();
+  alignNudge();
 }
 let syncT: ReturnType<typeof setTimeout> | undefined;
 const syncSoon = () => { clearTimeout(syncT); syncT = setTimeout(() => sync(false), 200); };
@@ -161,20 +164,27 @@ function slots(n: number): [number, number][] {
   deskH = Math.max(560, Math.ceil(n / cols) * ch + 40);
   return Array.from({ length: n }, (_, i) => [pad + (i % cols) * cw + (rnd() - 0.5) * 8, 24 + Math.floor(i / cols) * ch + (rnd() - 0.5) * 8]);
 }
-function placeNew() { // give new tabs a free spot without moving anything the user placed
-  const missing = S.filter((s) => !s.st && s.x == null);
-  const items = [...Object.values(stacks), ...S.filter((s) => !s.st && s.x != null)];
+// Give new tabs and new stacks a free spot, without moving anything you placed. Stacks used to
+// get the first slots outright and landed on top of loose sheets already sitting there.
+function placeNew() {
+  const missing: { x?: number; y?: number }[] = [...Object.values(stacks).filter((st) => st.x == null), ...S.filter((s) => !s.st && s.x == null)];
+  if (!missing.length) return;
+  const items: { x?: number; y?: number }[] = [...Object.values(stacks).filter((st) => st.x != null), ...S.filter((s) => !s.st && s.x != null)];
   const sl = slots(items.length + missing.length);
   let i = 0;
   for (const m of missing) {
-    while (i < sl.length && items.some((it) => Math.abs((it.x ?? 0) - sl[i][0]) < 90 && Math.abs((it.y ?? 0) - sl[i][1]) < 70)) i++;
+    while (i < sl.length && items.some((it) => taken(it, sl[i]))) i++;
     const p = sl[i++] || [20 + rnd() * 200, deskH - 180];
     m.x = p[0]; m.y = p[1]; items.push(m);
   }
-  if (Object.values(stacks).some((st) => st.x == null)) {
-    const sp = slots(Object.keys(stacks).length);
-    Object.values(stacks).forEach((st, j) => { if (st.x == null) [st.x, st.y] = sp[j]; });
-  }
+}
+// Is this spot (about) where a sheet or stack already is?
+const taken = (it: { x?: number; y?: number }, [x, y]: [number, number]) => Math.abs((it.x ?? 0) - x) < 320 * ds() * 0.8 && Math.abs((it.y ?? 0) - y) < 240 * ds() * 0.8;
+// The first free spot on the desk, for a stack made away from the desk (Focus).
+function freeSpot(skip: (number | string)[] = []): [number, number] {
+  const items: { x?: number; y?: number }[] = [...Object.entries(stacks).filter(([k]) => !skip.includes(k)).map(([, st]) => st), ...S.filter((s) => !s.st && !skip.includes(s.id))];
+  const sl = slots(items.length + 1);
+  return sl.find((p) => !items.some((it) => taken(it, p))) || sl[sl.length - 1];
 }
 function layoutAll() {
   const items: (Sheet | { pk: string })[] = [...Object.keys(stacks).map((pk) => ({ pk })), ...S.filter((s) => !s.st).sort((a, b) => b.at - a.at)];
@@ -268,11 +278,11 @@ function render() {
   // On narrow windows the tips move into a "?" popover.
   const help = tools.querySelector<HTMLElement>('.help')!;
   if (help) tools.insertAdjacentHTML('beforeend', `<details class="tipsq"><summary aria-label="Tips" title="Tips">?</summary><div class="tippop">${help.innerHTML.replaceAll(' · ', '<br>')}</div></details>`);
-  if (cfg.aiOn) { tools.insertAdjacentHTML('afterbegin', '<button class="btn go" id="focusbtn" title="Gather the sheets for what you\'re working on into one stack">✦ Focus</button>'); $('#focusbtn').onclick = openFocus; }
+  if (mode !== 'trail') { tools.insertAdjacentHTML('afterbegin', '<button class="btn go" id="focusbtn" title="Gather the sheets for what you\'re working on into one stack (Alt+Shift+F)">✦ Focus</button>'); $('#focusbtn').onclick = openFocus; }
   view.querySelectorAll<HTMLElement>('.grp').forEach((g) => { if (tops[g.dataset.g!]) g.querySelector<HTMLElement>('.gbody')!.scrollTop = tops[g.dataset.g!]; });
   scrollTo(scrollX, wy); view.scrollLeft = vx + panShift; view.scrollTop = vy; panShift = 0;
-  if (mode === 'desk' && cfg.deskPan && !centered && S.length) { centered = true; view.scrollLeft = deskOff; } // open in the top middle
-  renderMat(); renderSide(); refreshInsp();
+  if (mode === 'desk' && cfg.deskPan && !centered && S.length) { centered = true; centerDesk(); } // open with your sheets in the middle
+  renderMat(); renderSide(); refreshInsp(); placeQuote();
   if (fo) refocus(fo);
   if (pendingRename && mode === 'desk') { const k = pendingRename; pendingRename = null; startRename(k); }
 }
@@ -281,7 +291,7 @@ function renderDesk() {
   const piles = Object.entries(stacks).map(([k, st]) => {
     const items = st.order.map(byId), shown = items.slice(0, 4).reverse(), n = shown.length;
     const found = q ? items.filter(hit).length : 0;
-    return `<div class="pile ${q && !found ? 'miss' : ''} ${k === matStack ? 'onmat' : ''}" data-pile="${esc(k)}" tabindex="0" role="button" aria-label="Stack ${esc(st.name)}, ${items.length} sheets. Enter to fan it out" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `tabindex="-1" ${i === n - 1 ? 'data-top' : ''} style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${cfg.messy ? (i - n + 1) * 2.5 : 0}deg)"`)).join('')}<div class="labrow"><span class="lab" data-lab="${esc(k)}" title="Click to rename">${esc(st.name)} <small>· ${found ? found + ' found of ' : ''}${items.length}${k === matStack ? ' · on your mat' : ''}</small></span><button class="pmat pout" data-pullout="${esc(k)}" data-tip="Take the top sheet off (O)" aria-label="Take the top sheet off ${esc(st.name)}">${IC.pullout}</button><button class="pmat ${k === matStack ? 'on' : ''}" data-takemat="${esc(k)}" data-tip="${k === matStack ? 'Let go of the focus mat' : 'Give this stack the whole focus mat'} (M)" aria-label="${k === matStack ? 'Let go of the focus mat' : `Give ${esc(st.name)} the whole focus mat`}">${(k === matStack) ? IC.onmat : IC.mat}</button></div></div>`;
+    return `<div class="pile ${q && !found ? 'miss' : ''} ${k === matStack ? 'onmat' : ''}" data-pile="${esc(k)}" tabindex="0" role="button" aria-label="Stack ${esc(st.name)}, ${items.length} sheets. Enter to fan it out" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `tabindex="-1" ${i === n - 1 ? 'data-top' : ''} style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${cfg.messy ? (i - n + 1) * 2.5 : 0}deg)"`)).join('')}<div class="labrow"><span class="lab" data-lab="${esc(k)}" title="${esc(st.name)} (click to rename)">${esc(st.name)} <small>· ${found ? found + ' found of ' : ''}${items.length}${k === matStack ? ' · on your mat' : ''}</small></span></div><div class="pbtns"><button class="pmat pout" data-pullout="${esc(k)}" data-tip="Take the top sheet off (O)" aria-label="Take the top sheet off ${esc(st.name)}">${IC.pullout}</button><button class="pmat ${k === matStack ? 'on' : ''}" data-takemat="${esc(k)}" data-tip="${k === matStack ? 'Let go of the focus mat' : 'Give this stack the whole focus mat'} (M)" aria-label="${k === matStack ? 'Let go of the focus mat' : `Give ${esc(st.name)} the whole focus mat`}">${(k === matStack) ? IC.onmat : IC.mat}</button></div></div>`;
   }).join('');
   const loose = S.filter((s) => !s.st).map((s) => sheet(s, `style="left:${s.x}px;top:${s.y}px;transform:rotate(${cfg.messy ? s.r : 0}deg)"`)).join('');
   const maxY = Math.max(0, ...S.filter((s) => !s.st).map((s) => s.y), ...Object.values(stacks).map((s) => s.y ?? 0));
@@ -297,8 +307,7 @@ function renderDesk() {
   const vw = view.clientWidth, minX = Math.min(0, ...S.filter((s) => !s.st).map((s) => s.x), ...Object.values(stacks).map((s) => s.x ?? 0));
   const off = cfg.deskPan ? Math.max(vw, 200 - minX) : 0;
   const size = (cfg.deskPan ? `width:${Math.max(vw * 2 / zoom, maxX + 420)}px;height:${Math.max((view.clientHeight - 4) / zoom, deskH, maxY + 320)}px` : `height:${Math.max(deskH, maxY + 200)}px`) + (zoom !== 1 ? `;zoom:${zoom}` : '');
-  const quote = cfg.showQuote ? '<p class="quote">“If a cluttered desk is a sign of a cluttered mind, of what, then, is an empty desk a sign?” <span>Laurence J. Peter</span></p>' : '';
-  const deskHtml = `<div id="desk" style="${size}">${piles}${loose}${S.length ? '' : '<div class="empty">No other tabs open. Open a few sites and they will land here.</div>'}${quote}</div>`;
+  const deskHtml = `<div id="desk" style="${size}">${piles}${loose}${S.length ? '' : '<div class="empty">No other tabs open. Open a few sites and they will land here.</div>'}</div>`;
   view.innerHTML = cfg.deskPan
     ? `<div class="panwrap"><div class="panfix" style="width:${vw}px">${ess}</div><div class="deskwrap" style="padding-left:${off}px">${deskHtml}</div></div>`
     : `${ess}${deskHtml}`;
@@ -306,9 +315,46 @@ function renderDesk() {
   view.querySelector<HTMLElement>('.essline')?.addEventListener('toggle', (e) => (pinOpen = (e.target as HTMLDetailsElement).open));
   const undoable = (r: { sn: Snap; msg: string } | null, none: string) => { render(); if (r) toast(r.msg, () => restore(r.sn)); else toast(none); };
   $('#spread').onclick = () => undoable(spread(), 'Nothing is stacked, so it is already spread out.');
-  $('#zin').onclick = () => zoomBy(1.2); $('#zout').onclick = () => zoomBy(1 / 1.2); $('#zreset').onclick = () => zoomTo(1);
+  $('#zin').onclick = () => zoomBy(1.2); $('#zout').onclick = () => zoomBy(1 / 1.2); $('#zreset').onclick = () => { zoomTo(1); centerDesk(); };
   $('#bysite').onclick = () => undoable(groupBySite(), 'No loose sheets share a site.');
 }
+// Scroll the spread-out desk so your sheets sit in the middle of what you can see (left and
+// right; the top stays at the top). Wider than the window: start at their left edge.
+function centerDesk() {
+  const xs = [...S.filter((s) => !s.st && s.x != null).map((s) => s.x), ...Object.values(stacks).map((st) => st.x ?? 0)];
+  if (!xs.length) { view.scrollLeft = deskOff; return; }
+  const w = Math.round(320 * ds()) + 8, lo = Math.min(...xs) * zoom, hi = (Math.max(...xs) + w) * zoom, vw = view.clientWidth;
+  view.scrollLeft = Math.max(0, deskOff + (hi - lo <= vw - 48 ? (lo + hi) / 2 - vw / 2 : lo - 24));
+}
+// The quote floats at the bottom middle of the part of the desk you can see, above the mat,
+// wherever you've scrolled (it used to sit at the bottom of the whole, much wider desk).
+function placeQuote() {
+  let el = document.getElementById('quote');
+  const want = cfg.showQuote && mode === 'desk' && !ONLY && S.length > 0;
+  if (!want) { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement('p'); el.id = 'quote'; el.className = 'quote';
+    el.innerHTML = '“If a cluttered desk is a sign of a cluttered mind, of what, then, is an empty desk a sign?” <span>Laurence J. Peter</span>';
+    document.body.appendChild(el);
+  }
+  const r = view.getBoundingClientRect(), m = $('#mat').getBoundingClientRect();
+  const bottom = cfg.matSide !== 'left' && m.height ? Math.min(r.bottom, m.top) : Math.min(r.bottom, innerHeight);
+  const left = cfg.matSide === 'left' && m.width ? Math.max(r.left, m.right) : r.left;
+  Object.assign(el.style, { left: left + 'px', width: Math.max(0, Math.min(r.right, innerWidth) - left) + 'px', top: 'auto', bottom: (innerHeight - bottom + 12) + 'px' });
+  quoteClear();
+}
+// Step aside when sheets scroll under it: the quote is decoration, the sheets are the work.
+let quoteT = 0;
+function quoteClear() {
+  const el = document.getElementById('quote'); if (!el) return;
+  const t = el.firstChild ? el.getBoundingClientRect() : null; if (!t) return;
+  const band = { l: t.left + (t.width - Math.min(t.width, 600)) / 2, r: t.right - (t.width - Math.min(t.width, 600)) / 2, t: t.top - 8, b: t.bottom + 8 };
+  const hit = [...view.querySelectorAll<HTMLElement>('#desk>.sheet,#desk>.pile')].some((x) => { const b = x.getBoundingClientRect(); return b.left < band.r && b.right > band.l && b.top < band.b && b.bottom + 28 > band.t; });
+  el.classList.toggle('covered', hit);
+}
+view.addEventListener('scroll', () => { cancelAnimationFrame(quoteT); quoteT = requestAnimationFrame(quoteClear); }, { passive: true });
+addEventListener('resize', () => placeQuote());
+new ResizeObserver(() => placeQuote()).observe($('#mat'));
 // Trail view: the trail map, inside the desk. Kept alive across re-renders (tabs change often).
 function renderTrail() {
   tools.innerHTML = '<span class="help">Each dot is a page you read · click one for details · drag to pan, scroll to zoom</span>';
@@ -523,100 +569,111 @@ function refreshInsp(first = false) {
 }
 
 // ---------- settings ----------
+// One page per subject (tabs along the top), one line per setting: its name, a "?" that opens
+// what it does, and the control on the right. Descriptions stay folded until you ask.
+const SET_TABS = [['look', 'Look'], ['desk', 'Desk'], ['mat', 'Focus mat'], ['nt', 'New tab'], ['ai', 'AI'], ['data', 'Data']] as const;
+let setTab = sessionStorage.getItem('setTab') || 'look';
+const helpOpen = new Set<string>();
 async function renderSettings() {
   const bites = await allBites().catch(() => []);
   const trailN = (await recentVisits().catch(() => [])).length;
   const kb = Math.round(bites.reduce((n, b) => n + (b.blob?.size || 0), 0) / 1024);
+  const zen = await browserInfo(api.runtime);
   const box = $('#settings'), keep = box.scrollTop;
-  const chk = (k: string, label: string, sub = '', dis = false) => `<label class="${dis ? 'off' : ''}"><input type="checkbox" data-k="${k}" ${cfgAny()[k] ? 'checked' : ''} ${dis ? 'disabled' : ''}><span>${label}${sub ? `<small>${sub}</small>` : ''}</span></label>`;
-  const rad = (k: string, v: string, label: string, sub = '', dis = false) => `<label class="${dis ? 'off' : ''}"><input type="radio" name="${k}" data-k="${k}" value="${v}" ${cfgAny()[k] === v ? 'checked' : ''} ${dis ? 'disabled' : ''}><span>${label}${sub ? `<small>${sub}</small>` : ''}</span></label>`;
+  if (!SET_TABS.some(([k]) => k === setTab)) setTab = 'look';
+  // "?" button + folded description, shared by every row.
+  const q = (id: string, help: string) => help ? `<button type="button" class="hq" data-help="${id}" aria-expanded="${helpOpen.has(id)}" aria-controls="h-${id}" aria-label="What does this do?" title="What does this do?">?</button>` : '';
+  const hb = (id: string, help: string) => help ? `<p class="hb" id="h-${id}" ${helpOpen.has(id) ? '' : 'hidden'}>${help}</p>` : '';
+  const line = (id: string, label: string, help: string, ctl: string, dis = false) => `<div class="srow ${dis ? 'off' : ''}"><div class="sl"><span class="sn" id="l-${id}">${label}</span>${q(id, help)}</div><div class="sc">${ctl}</div>${hb(id, help)}</div>`;
+  const sw = (k: string, label: string, help = '', dis = false) => line(k, label, help, `<input type="checkbox" class="sw" role="switch" data-k="${k}" aria-labelledby="l-${k}" ${cfgAny()[k] ? 'checked' : ''} ${dis ? 'disabled' : ''}>`, dis);
+  // Two or three short choices: a segmented control (real radio buttons underneath).
+  const seg = (k: string, label: string, opts: [string, string][], help = '') => line(k, label, help, `<span class="segs" role="radiogroup" aria-labelledby="l-${k}">${opts.map(([v, t]) => `<label><input type="radio" name="${k}" data-k="${k}" value="${v}" ${cfgAny()[k] === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}</span>`);
+  const sel = (k: string, label: string, opts: [string, string][], help = '') => line(k, label, help, `<select data-k="${k}" aria-labelledby="l-${k}">${opts.map(([v, t]) => `<option value="${v}" ${cfgAny()[k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`);
   // Two colors → a gradient, with a live swatch and a reset.
-  const grad = (a: string, b: string, label: string) => `<div class="gradrow"><span class="swatch" style="background:linear-gradient(135deg,${esc(cfgAny()[a])},${esc(cfgAny()[b])})"></span><span>${label}</span><input type="color" data-k="${a}" value="${esc(cfgAny()[a])}" aria-label="${label}, first color"><input type="color" data-k="${b}" value="${esc(cfgAny()[b])}" aria-label="${label}, second color"><button class="btn sm" data-reset="${a},${b}">Reset</button></div>`;
+  const grad = (a: string, b: string, label: string, help = '') => line(a, label, help, `<span class="gradrow"><span class="swatch" style="background:linear-gradient(135deg,${esc(cfgAny()[a])},${esc(cfgAny()[b])})"></span><input type="color" data-k="${a}" value="${esc(cfgAny()[a])}" aria-label="${label}, first color"><input type="color" data-k="${b}" value="${esc(cfgAny()[b])}" aria-label="${label}, second color"><button class="btn sm" data-reset="${a},${b}">Reset</button></span>`);
   const field = (k: string, label: string, hint: string, attrs = '') => `<label class="field"><span>${label}</span><input type="text" data-k="${k}" value="${esc(cfgAny()[k])}" spellcheck="false" autocomplete="off" ${attrs}><small>${hint}</small></label>`;
-  const aiFields = cfg.aiOn ? `
-    ${field('aiEndpoint', 'Model server', 'The address of your Ollama server, for example localhost:11434. For the Einstein\'s Desk AI beta: ai.cloudstructured.com.')}
-    ${signinHtml()}
-    <details class="fold" data-fold="aikey" ${folds.aikey || (!cfg.aiToken && cfg.aiKeyId) ? 'open' : ''}><summary>Advanced: access key</summary>
-    ${field('aiKeyId', 'Access key ID', 'Only for a server behind Cloudflare Access. Leave empty when you sign in with your email, or for localhost.')}
-    <label class="field"><span>Access key secret</span><input type="password" data-k="aiKeySecret" value="${esc(cfg.aiKeySecret)}" spellcheck="false" autocomplete="off"><small>Stored only in this browser.</small></label>
-    </details>
-    <button class="btn" id="aitest">Test connection</button>
-    <p class="stat" id="airesult" role="status"></p>
-    <h4>Find new pages</h4>
-    ${chk('aiSearch', 'Find new pages on the web for my focus', 'The model writes a few search queries from the sheets on your focus mat and sends them to your search server. New tabs then show pages you haven\'t seen yet.')}
-    ${chk('aiHistory', 'Also suggest from my browsing history', 'Asks the browser for history access when you turn it on, and gives it back when you turn it off.')}` : '';
-  box.innerHTML = `<h2>Settings <button class="btn" id="setclose">Done</button></h2>
-    <details class="fold" data-fold="look" ${folds.look ? 'open' : ''}><summary>Appearance</summary>
-    <section class="sg">
-    ${grad('deskC1', 'deskC2', 'Desk color')}
-    ${grad('matC1', 'matC2', 'Mat color')}
-    ${rad('deskLook', 'paper', 'Paper', 'Light and quiet, like the new tab page and the website.')}
-    ${rad('deskLook', 'classic', 'Classic', 'Your desk color, below.')}
-    <p class="stat">Sheet size on the desk:</p>
-    ${rad('sheetSize', 's', 'Small: more open desk')}
-    ${rad('sheetSize', 'm', 'Medium')}
-    ${rad('sheetSize', 'l', 'Large')}
-    ${chk('studio', 'Sidebar and details panel', 'A list of your stacks on the left. Peeking at a sheet opens its details on the right, next to the desk. Needs a window wider than 900 pixels.')}
-    ${chk('messy', 'Messy desk', 'Loose sheets and stacks sit at slight angles, like real paper.')}
-    ${chk('showTitle', 'Show the title')}
-    ${chk('showHelp', 'Show tips next to the buttons')}
-    ${chk('showQuote', 'Show the quote on the desk')}
-    ${chk('showFooter', 'Show the legend at the bottom')}</section>
-    </details>
-    <details class="fold" data-fold="ai" ${folds.ai ? 'open' : ''}><summary>AI <span class="tag">Testing</span></summary>
-    <section class="sg">
-    ${chk('aiOn', 'Use AI features', 'Talks only to a model server you run yourself. Off = nothing goes to any model server.' + (needsDataConsent ? ' Firefox will ask you to allow sending page content and browsing activity to it.' : '') + ' With it on, ✦ Focus gathers the sheets for what you\'re working on and new tabs suggest pages.')}
-    ${aiFields}</section>
-    ${cfg.aiOn ? `<section class="sg"><h3>Models and search server</h3>
-    ${field('aiChatModel', 'Chat model', 'The Ollama model that writes names and queries.')}
-    ${field('aiEmbedModel', 'Embedding model', 'The Ollama model that compares pages.')}
-    ${field('aiSearchUrl', 'Search server', 'SearXNG or compatible. Empty = your model server + /search.', 'placeholder="empty = model server + /search"')}</section>` : ''}
-    </details>
-    <section class="sg"><h3>Desk</h3>
-    ${rad('clickAction', 'open', 'Clicking a sheet goes straight to the tab')}
-    ${rad('clickAction', 'preview', 'Clicking a sheet peeks first', 'Shows it big with a "Go to tab" button. Every sheet also has a peek (eye) button for this.')}
-    ${chk('deskPan', 'Spread-out desk', 'Move around the desk in every direction: scroll, Shift + scroll, or drag an empty spot. It opens in the top middle and grows as it fills up.')}
-    ${chk('earlier', 'Put sheets from before today in an "Earlier" stack', 'Sheets you haven\'t touched for a day go into one stack. Pull one out and it stays out.')}</section>
+  const group = (title: string, body: string) => `<section class="sg">${title ? `<h3>${title}</h3>` : ''}${body}</section>`;
+  const zenFix = zenDrawsHidden(zen) && canHide && cfg.matOnlyTabs ? `<div class="zenfix" role="note"><b>Zen ${esc(zenVersion(zen))} still shows the tabs that are off your mat.</b> It's a Zen bug, fixed in its next update. To clear them now, add one line to Zen's userChrome.css.
+    <div class="zenbtns"><button class="btn sm" id="zencopy">Copy the line</button><a href="#" id="zenhow">How?</a></div>
+    <ol class="zenhow" hidden><li>Open <code>about:config</code> and set <code>toolkit.legacyUserProfileCustomizations.stylesheets</code> to <code>true</code>.</li><li>Open <code>about:profiles</code>, press <b>Open Folder</b> next to Root Directory of the profile in use.</li><li>In that folder, make a folder named <code>chrome</code> with a file <code>userChrome.css</code> inside, and paste the line into it.</li><li>Restart Zen.</li></ol></div>` : '';
 
-    <section class="sg"><h3>Focus mat</h3>
-    ${rad('matSide', 'bottom', 'Along the bottom of the screen')}
-    ${rad('matSide', 'left', 'Along the left side')}
-    <label class="field"><span>Sheets on the mat</span><input type="number" min="3" max="30" data-k="matSize" value="${cfg.matSize}" aria-describedby="sizehint"><small id="sizehint">Pick 3 to 30.</small></label>
-    ${canHide ? `<p class="stat">Where the other tabs go:</p>
-    ${rad('tabBarHow', 'auto', 'Pick for me', 'Zen gets a folder, Firefox hides them.')}
-    ${rad('tabBarHow', 'folder', 'Into a collapsed "Desk" folder', 'Zen\'s sidebar shows hidden tabs anyway, so this is the way to clear it there.')}
-    ${rad('tabBarHow', 'hide', 'Hidden from the tab bar', 'Works in Firefox. Zen may still show them.')}` : ''}
-    ${chk('matOnlyTabs', 'Tab bar shows only the sheets on my focus mat', canHide ? 'Everything else stays open on the desk. Pinned tabs always stay.' : canTuck ? 'Everything else waits in a collapsed "Desk" group in the tab bar, still open. Pinned tabs always stay.' : 'Needs Firefox, Zen or Chrome. Safari doesn\'t let extensions hide or group tabs.', !canTuck)}
-    ${chk('matFull', 'Keep the mat full', 'When a sheet leaves the mat, your next most recent tab takes its place. Not while a stack has the mat.')}</section>
-
-    <section class="sg"><h3>Pinned tabs</h3>
-    ${rad('pinned', 'line', 'Fold them into one line', 'Click the line to open them.')}
-    ${rad('pinned', 'box', 'Show them in a box', 'Zen doesn\'t tell extensions which pinned tabs are Essentials, so press the star on a sheet once and it remembers the site. Starred ones come first.')}
-    ${rad('pinned', 'hide', 'Hide them from the desk and grid')}</section>
-
-    <section class="sg"><h3>Your trail</h3>
-    ${chk('trail', 'Keep a trail of the pages I read', 'Pages you read for 20 seconds or more, only on this computer (the last ' + (2000).toLocaleString() + '). A new tab shows your trail and the pages worth picking back up. Turning it off deletes it.')}
-    <p class="stat">${trailN} pages so far.</p>
-    <button class="btn" id="cleartrail">Clear my trail</button></section>
-
-    <section class="sg"><h3>New tab page</h3>
-    ${rad('ntLayout', 'page', 'Full page: your mat, pins, trail and more')}
-    ${rad('ntLayout', 'spot', 'Spotlight: one find box and your focus mat', 'Everything else stays out of the way.')}
-    <p class="stat">Background:</p>
-    ${rad('ntBg', 'paper', 'Paper: light, like the Einstein\'s Desk website')}
-    ${rad('ntBg', 'plain', 'Desk colors in the background')}
-    ${rad('ntBg', 'photo', 'A photo from Unsplash in the background', 'Loads a photo through cloudstructured.com from Unsplash, so it makes network requests. Pick a topic with Arrange on a new tab.')}
-    <p class="stat">To reorder, fold or turn off sections on the new tab page, press Arrange there.</p></section>
-
-
-    <details class="fold" data-fold="more" ${folds.more ? 'open' : ''}><summary>Shortcuts and memory</summary>
-    <section class="sg"><h3>Shortcuts</h3>
-    <div id="keys"></div>
-    <p class="stat">On the desk: arrows move between sheets, Enter opens, Space peeks, M puts a sheet on the mat, Delete closes, / searches. Drag a stack to move it; ${MOD} + drag or O takes its top sheet off. Give a stack the whole mat with its mat button, or drag it onto the mat.</p></section>
-    <section class="sg"><h3>Memory</h3>
-    <p class="stat">Saves only the top of each page, about 10–20 KB per tab. ${bites.length} pictures saved · ${kb.toLocaleString()} KB</p>
-    <button class="btn" id="clearpics">Clear saved pictures</button></section>
-    </details>`;
+  const pages: Record<string, string> = {
+    look: group('', `
+      ${seg('deskLook', 'Look', [['paper', 'Paper'], ['classic', 'Classic']], 'Paper is light and quiet, like the new tab page and the website. Classic uses your desk color (Desk tab).')}
+      ${seg('sheetSize', 'Sheet size', [['s', 'S'], ['m', 'M'], ['l', 'L']], 'How big sheets are on the desk. Small leaves the most open desk.')}
+      ${sw('showQuote', 'Quote on the desk', 'A quiet quote at the bottom of the desk.')}
+      ${sw('messy', 'Messy desk', 'Loose sheets and stacks sit at slight angles, like real paper.')}`)
+      + group('Header', `
+      ${sw('showTitle', 'Show the title', 'The "Einstein\'s Desk" name at the top left.')}
+      ${sw('showHelp', 'Tips next to the buttons', 'One line of tips beside the desk buttons. With it off, the tips are still behind the ? button.')}
+      ${sw('showFooter', 'Legend at the bottom', 'What the dots and icons on a sheet mean, along the bottom of the page.')}`),
+    desk: group('', `
+      ${sel('clickAction', 'Clicking a sheet', [['open', 'Goes to the tab'], ['preview', 'Peeks first']], 'Peek shows the sheet big, with a "Go to tab" button. Every sheet also has a peek (eye) button.')}
+      ${sw('deskPan', 'Spread-out desk', 'Move around the desk in every direction: scroll, Shift + scroll, or drag an empty spot. It grows as it fills up.')}
+      ${sw('studio', 'Sidebar and details panel', 'Your stacks listed on the left; peeking opens details on the right. Needs a window wider than 900 pixels.')}
+      ${sw('earlier', 'Earlier stack', 'Sheets you haven\'t touched for a day go into one "Earlier" stack, so today\'s work stands out. Pull one out and it stays out.')}
+      ${sel('pinned', 'Pinned tabs', [['line', 'One folded line'], ['box', 'Their own box'], ['hide', 'Hidden']], 'Where pinned tabs (and Zen Essentials) show on the desk. Zen doesn\'t tell extensions which pinned tabs are Essentials: press the star on one and it remembers the site.')}
+      ${grad('deskC1', 'deskC2', 'Desk color', 'Used by the Classic look and by the "Desk colors" new tab background.')}`),
+    mat: zenFix + group('', `
+      ${seg('matSide', 'Position', [['bottom', 'Bottom'], ['left', 'Left']], 'Where the focus mat sits on the desk.')}
+      ${line('matSize', 'Sheets on the mat', 'How many tabs you keep in hand, 3 to 30.', `<input type="number" min="3" max="30" data-k="matSize" value="${cfg.matSize}" aria-labelledby="l-matSize" aria-describedby="sizehint">`)}
+      <p class="stat" id="sizehint" role="status"></p>
+      ${sw('matFull', 'Keep the mat full', 'When a sheet leaves the mat, your next most recent tab takes its place. Not while a stack has the mat.')}
+      ${sw('matOnlyTabs', 'Tab bar shows only the mat', canHide ? 'Everything else stays open on the desk, out of the tab bar. Pinned tabs always stay.' : canTuck ? 'Everything else waits in a collapsed "Desk" group in the tab bar, still open. Pinned tabs always stay.' : 'Needs Firefox, Zen or Chrome. Safari doesn\'t let extensions hide or group tabs.', !canTuck)}
+      ${canHide && canTuck && api.tabGroups ? sel('tabBarHow', 'Other tabs go', [['auto', 'Out of sight (hidden)'], ['folder', 'Into a "Desk" folder']], 'Hidden is the cleanest. A collapsed "Desk" folder keeps them in the tab bar, folded away.') : ''}
+      ${grad('matC1', 'matC2', 'Mat color', 'A light color switches the mat to dark text.')}`),
+    nt: group('', `
+      ${seg('ntLayout', 'Layout', [['page', 'Full page'], ['spot', 'Spotlight']], 'Full page shows your focus, mat, pins and trail. Spotlight is one find box and your focus mat.')}
+      ${sel('ntBg', 'Background', [['paper', 'Paper'], ['plain', 'Desk colors'], ['photo', 'Unsplash photo']], 'The photo loads through cloudstructured.com from Unsplash, so it makes network requests. Pick a topic with Arrange on a new tab.')}
+      <p class="stat">To reorder, fold or turn off sections, press Arrange on a new tab.</p>`),
+    ai: group('', `
+      ${sw('aiOn', 'Use AI features', 'Talks only to the model server below. Off = nothing goes to any model server.' + (needsDataConsent ? ' Firefox asks you to allow sending page content and browsing activity to it.' : '') + ' With it on, Focus reads your pages to pick sheets, the trail map names topics, and new tabs suggest pages.')}
+      ${cfg.aiOn ? '' : '<p class="stat">Focus still works with AI off: it matches your words against tab titles and sites.</p>'}`)
+      + (cfg.aiOn ? group('Server', `
+      ${field('aiEndpoint', 'Model server', 'Your Ollama server, for example localhost:11434. For the Einstein\'s Desk AI beta: ai.cloudstructured.com.')}
+      ${signinHtml()}
+      <details class="fold" data-fold="aikey" ${folds.aikey || (!cfg.aiToken && cfg.aiKeyId) ? 'open' : ''}><summary>Advanced: access key</summary>
+      ${field('aiKeyId', 'Access key ID', 'Only for a server behind Cloudflare Access. Leave empty when you sign in with your email, or for localhost.')}
+      <label class="field"><span>Access key secret</span><input type="password" data-k="aiKeySecret" value="${esc(cfg.aiKeySecret)}" spellcheck="false" autocomplete="off"><small>Stored only in this browser.</small></label>
+      </details>
+      <button class="btn" id="aitest">Test connection</button>
+      <p class="stat" id="airesult" role="status"></p>`)
+      + group('Suggestions', `
+      ${sw('aiSearch', 'Find new pages for my focus', 'The model writes a few search queries from the sheets on your focus mat and sends them to your search server. New tabs then show pages you haven\'t seen yet.')}
+      ${sw('aiHistory', 'Also use my browsing history', 'Asks the browser for history access when you turn it on, and gives it back when you turn it off.')}`)
+      + `<details class="fold" data-fold="ai" ${folds.ai ? 'open' : ''}><summary>Models and search server</summary><section class="sg">
+      ${field('aiChatModel', 'Chat model', 'The Ollama model that writes names and queries.')}
+      ${field('aiEmbedModel', 'Embedding model', 'The Ollama model that compares pages.')}
+      ${field('aiSearchUrl', 'Search server', 'SearXNG or compatible. Empty = your model server + /search.', 'placeholder="empty = model server + /search"')}</section></details>` : ''),
+    data: group('Your trail', `
+      ${sw('trail', 'Keep a trail of pages I read', 'Pages you read for 20 seconds or more, only on this computer (the last ' + (2000).toLocaleString() + '). New tabs and the trail map use it. Turning it off deletes it.')}
+      <div class="srow"><div class="sl"><span class="sn">${trailN.toLocaleString()} pages so far</span></div><div class="sc"><button class="btn sm" id="cleartrail">Clear</button></div></div>`)
+      + group('Memory', `<div class="srow"><div class="sl"><span class="sn">${bites.length} pictures · ${kb.toLocaleString()} KB</span>${q('mem', 'Only the top of each page is saved, about 10 to 20 KB per tab.')}</div><div class="sc"><button class="btn sm" id="clearpics">Clear</button></div>${hb('mem', 'Only the top of each page is saved, about 10 to 20 KB per tab.')}</div>`)
+      + group('Shortcuts', `<div id="keys"></div>
+      <p class="stat">On the desk: arrows move between sheets, Enter opens, Space peeks, M puts a sheet on the mat, Delete closes, / searches. ${MOD} + drag or O takes the top sheet off a stack.</p>`),
+  };
+  box.innerHTML = `<div class="shead"><h2>Settings <button class="btn" id="setclose">Done</button></h2>
+    <nav class="stabs" role="tablist" aria-label="Settings sections">${SET_TABS.map(([k, t]) => `<button role="tab" id="st-${k}" data-tab="${k}" aria-selected="${k === setTab}" aria-controls="sp" tabindex="${k === setTab ? 0 : -1}">${t}${k === 'ai' ? ' <span class="tag">Beta</span>' : ''}</button>`).join('')}</nav></div>
+    <div id="sp" role="tabpanel" aria-labelledby="st-${setTab}">${pages[setTab]}</div>`;
+  box.querySelector<HTMLElement>('.stabs')!.onclick = (e) => {
+    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]'); if (!t) return;
+    setTab = t.dataset.tab!; sessionStorage.setItem('setTab', setTab); box.scrollTop = 0;
+    renderSettings().then(() => $(`#st-${setTab}`)?.focus());
+  };
+  box.querySelector<HTMLElement>('.stabs')!.onkeydown = (e) => { // arrow keys move between tabs
+    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return;
+    e.preventDefault(); const i = SET_TABS.findIndex(([k]) => k === setTab);
+    $(`#st-${SET_TABS[(i + d + SET_TABS.length) % SET_TABS.length][0]}`).click();
+  };
+  box.querySelectorAll<HTMLElement>('[data-help]').forEach((b) => (b.onclick = () => {
+    const id = b.dataset.help!, open = !helpOpen.has(id);
+    open ? helpOpen.add(id) : helpOpen.delete(id);
+    b.setAttribute('aria-expanded', String(open)); $(`#h-${CSS.escape(id)}`).hidden = !open;
+  }));
+  if ($('#zencopy')) {
+    $('#zencopy').onclick = () => navigator.clipboard.writeText(ZEN_CSS).then(() => toast('Copied. Paste it into userChrome.css and restart Zen.'), () => toast('Couldn\'t copy. The line is: #tabbrowser-tabs .tabbrowser-tab[hidden] { display: none !important; }'));
+    $('#zenhow').onclick = (e) => { e.preventDefault(); box.querySelector<HTMLElement>('.zenhow')!.hidden = false; };
+  }
   box.scrollTop = keep;
   $('#setclose').onclick = toggleSettings;
   box.querySelectorAll<HTMLElement>('.fold').forEach((d) => (d.ontoggle = () => (folds[d.dataset.fold!] = (d as HTMLDetailsElement).open)));
@@ -629,8 +686,8 @@ async function renderSettings() {
     try { const r = await testConnection(); out.textContent = (r.ok ? '✓ ' : '✗ ') + r.msg; }
     catch (e) { showError(out, e, [{ label: 'Try again', run: () => $('#aitest').click() }]); }
   };
-  $('#cleartrail').onclick = async () => { await clearVisits(); await api.storage.local.remove('mapCache'); toast('Cleared your trail.'); renderSettings(); };
-  $('#clearpics').onclick = async () => { await clearBites(); toast('Cleared saved pictures. They come back as you visit tabs.'); sync(false); renderSettings(); };
+  if ($('#cleartrail')) $('#cleartrail').onclick = async () => { await clearVisits(); await api.storage.local.remove('mapCache'); toast('Cleared your trail.'); renderSettings(); };
+  if ($('#clearpics')) $('#clearpics').onclick = async () => { await clearBites(); toast('Cleared saved pictures. They come back as you visit tabs.'); sync(false); renderSettings(); };
   box.querySelectorAll<HTMLElement>('[data-reset]').forEach((b) => (b.onclick = () => { b.dataset.reset!.split(',').forEach((k) => (cfgAny()[k] = (DEFAULTS as any)[k])); saveSettings(api, cfg); applyLook(); renderSettings(); }));
   // Live preview while picking. Update the swatch in place: rebuilding the panel would swap out
   // the input the open color picker is attached to, and later picks would go nowhere.
@@ -661,7 +718,7 @@ async function renderSettings() {
     }
     if (k === 'matSize') { // say what's wrong instead of quietly changing the number
       const n = +(e.target as HTMLInputElement).value, ok = Number.isInteger(n) && n >= 3 && n <= 30, h = $('#sizehint');
-      (e.target as HTMLElement).setAttribute('aria-invalid', String(!ok)); h.textContent = ok ? 'Pick 3 to 30.' : `${(e.target as HTMLInputElement).value || 'That'} won't fit. Pick 3 to 30.`; h.classList.toggle('err', !ok);
+      (e.target as HTMLElement).setAttribute('aria-invalid', String(!ok)); h.textContent = ok ? '' : `${(e.target as HTMLInputElement).value || 'That'} won't fit. Pick 3 to 30.`; h.classList.toggle('err', !ok);
       if (!ok) return;
     }
     // A sign-in belongs to one server: changing the address signs you out of the old one.
@@ -1179,7 +1236,7 @@ let focusRun = 0, lastFocus = '';
 api.storage.local.get('focus').then((r) => (lastFocus = r?.focus?.text || '')).catch(() => {});
 function openFocus() {
   const f = $('#focus'); f.hidden = false;
-  f.innerHTML = `<div class="fbox"><h2>What's your focus today?</h2><p class="fsub">I'll gather the sheets that go with it into one stack.</p>
+  f.innerHTML = `<div class="fbox"><h2>What's your focus today?</h2><p class="fsub">I'll gather the sheets that go with it into one stack${cfg.aiOn ? '' : ', by matching its words to your tab titles and sites (turn on AI in Settings for smarter picks)'}.</p>
     <form id="fform"><input id="fq" class="fin" type="text" maxlength="200" placeholder="e.g. planning my trip" autocomplete="off" aria-label="Your focus">
     <div class="frow"><button class="btn go" type="submit">Find my sheets</button><button class="btn" type="button" data-fclose>Cancel</button></div></form></div>`;
   const i = $<HTMLInputElement>('#fq'); i.value = lastFocus; i.focus(); i.select();
@@ -1187,12 +1244,10 @@ function openFocus() {
 }
 // From the toolbar icon's menu or Alt+Shift+F.
 function askFocus() {
-  if (!cfg.aiOn) { toast('Turn on AI in Settings (gear, top right) to use Focus.'); return; }
   closeFan(); openFocus();
 }
 // From the address bar ("d focus …"): run it straight away for that text.
 function focusFor(text: string) {
-  if (!cfg.aiOn) { toast('Turn on AI in Settings (gear, top right) to use Focus.'); return; }
   closeFan(); $('#focus').hidden = false; runFocus(text.slice(0, 200));
 }
 function closeFocus() { focusRun++; $('#focus').hidden = true; }
@@ -1207,13 +1262,16 @@ async function runFocus(focus: string, redo: Redo = {}) {
     f.innerHTML = `<div class="fbox"><h2>${esc(focus)}</h2><p class="fsub ${err ? 'ferr' : ''}">${esc(m)}</p><div class="frow">${err ? '<button class="btn go" id="fagain">Try again</button>' : ''}<button class="btn" data-fclose>${err ? 'Close' : 'Cancel'}</button></div></div>`;
     if (err) $('#fagain').onclick = () => runFocus(focus);
   };
-  status('Collecting page text…');
+  status(cfg.aiOn ? 'Collecting page text…' : 'Matching your sheets…');
   // Give the background a moment to read pages it hasn't seen yet; titles work without it.
-  await Promise.race([api.runtime.sendMessage({ type: 'texts' }).catch(() => {}), new Promise<void>((r) => setTimeout(r, 4000))]);
+  if (cfg.aiOn) await Promise.race([api.runtime.sendMessage({ type: 'texts' }).catch(() => {}), new Promise<void>((r) => setTimeout(r, 4000))]);
   const texts = new Map((await allTexts().catch(() => [])).map((r) => [r.tabId, r]));
   const sheets = S.map((s) => { const r = texts.get(s.id); return { id: s.id, t: s.t, d: s.d, text: r && r.url === s.url ? r.text : '' }; });
+  // With AI off, words decide. With AI on, the model decides, and obvious word matches it
+  // skipped come back as "maybe related" so nothing plainly named after your focus goes missing.
+  const words = localFocus(focus, sheets, redo);
   let res: FocusResult;
-  try { res = await focusStack(focus, sheets, { onStep: (m) => status(m), ...redo }); }
+  try { res = cfg.aiOn ? mergeObvious(await focusStack(focus, sheets, { onStep: (m) => status(m), ...redo }), words) : words; }
   catch (e0) {
     const e = e0 as DetailedError;
     status(e.message, true);
@@ -1253,14 +1311,46 @@ function showPicks(focus: string, res: FocusResult, run: number) {
     if (!ids.length) { toast('Tick at least one sheet.'); return; }
     closeFocus();
     if (ids.length === 1) { matAdd(ids); return; }
-    ids.forEach((id) => pullFromStack(byId(id)));
+    // Same focus again: refresh its stack instead of making a second one next to it.
+    const same = Object.keys(stacks).find((key) => stacks[key].focus?.toLowerCase() === focus.toLowerCase());
+    ids.forEach((id) => { if (byId(id).st !== same) pullFromStack(byId(id)); });
     cleanStacks();
-    const k = 'f' + Date.now(), [x, y] = slots(1)[0];
-    stacks[k] = { name, order: ids, x, y };
+    const k = same && stacks[same] ? same : 'f' + Date.now();
+    if (k === same) { const st = stacks[k]; st.order = [...ids, ...st.order.filter((id) => !ids.includes(id))]; st.name = name; st.at = Date.now(); }
+    else { const [x, y] = freeSpot(ids); stacks[k] = { name, order: ids, x, y, focus, at: Date.now() }; }
+    f.querySelectorAll<HTMLInputElement>('[data-fid]').forEach((c) => { if (!c.checked) nudgeNo.add(+c.dataset.fid!); }); // you said no to these already
     ids.forEach((id) => (byId(id).st = k));
     setMode('desk');
     takeMat(k).then(() => toast(`Made "${name}" with ${ids.length} sheets. It has your focus mat now.`));
   };
+}
+
+// ---------- keeping your focus together ----------
+// While a Focus stack has the mat, tabs you open later that match its words get a one-line
+// offer to join it. Nothing moves until you say so; "Not now" stops asking about those tabs.
+const nudgeNo = new Set<number>();
+let nudgeKey = '';
+function alignNudge() {
+  const old = document.querySelector<HTMLElement>('.nudge');
+  const st = matStack ? stacks[matStack] : null;
+  if (!st?.focus || ONLY) { old?.remove(); return; }
+  const loose = S.filter((s) => !s.st && !nudgeNo.has(s.id) && !s.active && s.at > (st.at || 0)); // opened or visited since
+  const fits = localFocus(st.focus, loose.map((s) => ({ id: s.id, t: s.t, d: s.d, text: '' }))).picks.filter((p) => p.keep).map((p) => p.id);
+  const key = matStack + ':' + fits.join(',');
+  if (!fits.length) { old?.remove(); nudgeKey = ''; return; }
+  if (key === nudgeKey && old) return;
+  nudgeKey = key; old?.remove();
+  const bar = document.createElement('div');
+  bar.className = 'consent nudge'; bar.setAttribute('role', 'status');
+  bar.innerHTML = `<span>${fits.length === 1 ? `"${esc(byId(fits[0]).t.slice(0, 60))}" looks like it belongs` : `${fits.length} newer tabs look like they belong`} with your focus, <b>${esc(st.name)}</b>.</span><button class="btn go" id="nudgeyes">Add ${fits.length === 1 ? 'it' : 'them'}</button><button class="btn" id="nudgeno">Not now</button>`;
+  document.querySelector<HTMLElement>('header')!.after(bar);
+  $('#nudgeyes').onclick = async () => {
+    const k = matStack; if (!k || !stacks[k]) { bar.remove(); return; }
+    fits.forEach((id) => { const sh = byId(id); if (sh && !sh.st) { stacks[k].order.push(id); sh.st = k; } });
+    bar.remove(); render(); await saveNow(); matSend({ type: 'mat-stack', key: k }); // the mat picks up the new sheets
+    toast(`Added ${fits.length} to "${stacks[k].name}".`);
+  };
+  $('#nudgeno').onclick = () => { fits.forEach((id) => nudgeNo.add(id)); bar.remove(); };
 }
 
 // ---------- search ----------

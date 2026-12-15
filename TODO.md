@@ -13,7 +13,7 @@ Everything still unfinished that came up while building, shipping and securing t
 - [ ] Make sure zen-chrome's commits after f3b0ee2 (desk zoom, stack drag rules, privacy wording, Version 1.0.0, license, README link) are pushed to PR #3. They are also in site-style.
 - [ ] Publish the site from `~/Code/cloudstructured-site`: new email addresses, zoomable screenshots, real AMO link, Cloudstructured logos (`git push` + `npx wrangler deploy`).
 - [ ] Firefox: AMO review of 1.0.0 is pending. Fill in the listing details (screenshots, support email, homepage) while waiting.
-- [ ] Zen 1.26b: file the upstream issue about hidden tabs still drawn in the sidebar (draft in project files `zen/zen-issue-hidden-tabs.md`). Until fixed: userChrome.css workaround, and `zen.urlbar.replace-newtab=false` so Cmd+T opens our new tab.
+- [x] Zen 1.26b hidden tabs: already reported upstream (zen-browser/desktop#17213) and fixed after 1.26b. Until people update: the userChrome.css line in Settings → Focus mat. Still needed: `zen.urlbar.replace-newtab=false` so Cmd+T opens our new tab.
 
 ### Unsplash photo background
 Code side is done: photos are hotlinked from Unsplash's own image URLs, the proxy's `/seen` calls Unsplash's download endpoint when a photo is shown, and the credit links the photographer and Unsplash with `utm_source=einsteins_desk`.
@@ -35,6 +35,9 @@ Code side is done: photos are hotlinked from Unsplash's own image URLs, the prox
 - [x] PRIVACY.md beta-server retention line filled in (no more placeholder).
 
 ### Desk polish and bugs
+- [x] Dec 15 UX pass: settings tabs + ? help, desk centering and quote, stack labels and placement, new tab focus bar + header line, trail map legend, Focus without AI, focus nudge, Zen detection (tested in a real Zen 1.26b on Linux).
+- [ ] Hand-test the Dec 15 pass in Zen on the Mac (and the userChrome.css line from Settings → Focus mat).
+- [ ] Zen 1.26.1b+ (with the upstream fix for zen-browser/desktop#17213): confirm hidden tabs leave the sidebar without the userChrome line.
 - [x] UX audit P0s (Spread out/Group by site undo, keyboard reach, real dialogs, accent, quieter default) and P1/P2s are done.
 - [ ] Bottom focus mat squeezes sheets at narrow widths (~420px).
 - [ ] `test/harness.html` is stale: needs `getManifest`, permissions, `storage.local.remove` and `#focus` stubs.

@@ -9,8 +9,24 @@ the extension, not for developers. The release workflow turns Unreleased into th
 
 ## [Unreleased]
 
+### Added
+- **Set your focus from a new tab.** Type what you're working on right on the new tab page (both layouts) and your matching tabs gather into one stack on your mat. From any page: type **d focus** and your focus in the address bar.
+- **Focus works without AI.** With AI off it matches your words to tab titles and sites; with AI on, plainly matching tabs the model skipped show up under "Maybe related".
+- **Keep your focus together.** While a Focus stack has your mat, tabs you open later that match it get a one-line offer to join it.
+- **How to read the trail map.** A ? in its header explains dots, colors and lines.
+
 ### Changed
+- **Settings are tidier.** Sections along the top (Look, Desk, Focus mat, New tab, AI, Data), one line per setting with a switch or a choice, and a ? that shows what it does instead of long text under everything.
+- The quote on the desk and the "Earlier" stack are now on for new installs.
+- Running Focus again for the same focus refreshes its stack instead of making a second one.
 - **A light focus mat on the desk-color look.** Pick a light mat color in Settings (Mat color) and the mat switches to dark text, so a paper-white mat on the green desk is easy to read.
+
+### Fixed
+- **Zen: tabs off your focus mat are hidden from the sidebar again.** Zen 1.26b also draws hidden tabs and folded tab groups (a Zen bug, fixed in its next update), so Settings → Focus mat offers a one-line fix you can copy until then.
+- The desk opens with your sheets centered, and the quote sits centered above the focus mat instead of off to one side.
+- Stack names stay inside their stack on the desk, and new stacks (Focus, Earlier) no longer land on top of other sheets.
+- New tab page: the line under the header no longer stays stuck at the top while you scroll.
+- The desk header fits on one line on smaller windows (the search box folds into its button).
 
 ## [1.2.0] - 2026-12-15
 
