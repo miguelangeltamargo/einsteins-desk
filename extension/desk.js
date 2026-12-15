@@ -320,7 +320,7 @@ const hit = (s) => !q || `${s.t} ${s.d} ${s.url}`.toLowerCase().includes(q);
 const matBtn = (s) => s.pinned || s.grouped ? (s.pinned ? essBtn(s) : '') : `<button class="act mt ${onMat(s) ? 'on' : ''}" data-act="mat" data-id="${s.id}" aria-label="${onMat(s) ? 'Take off' : 'Put on'} the focus mat" data-tip="${onMat(s) ? 'Take off the focus mat' : 'Put on the focus mat'} (M)">${onMat(s) ? IC.onmat : IC.mat}</button>`;
 const stackBtn = (s) => s.pinned || s.grouped ? '' : `<button class="act sk" data-act="stackto" data-id="${s.id}" aria-label="Move ${esc(s.t)} to a stack" aria-haspopup="menu" data-tip="Move to stack (S)">${IC.stack}</button>`;
 const acts = (s) => `<div class="acts">${matBtn(s)}${stackBtn(s)}<button class="act pk" data-act="peek" data-id="${s.id}" aria-label="Peek at ${esc(s.t)}" data-tip="Peek (Space)">${IC.peek}</button>${s.audio || s.muted ? `<button class="act snd ${s.muted ? 'off' : ''}" data-act="mute" data-id="${s.id}" aria-label="${s.muted ? 'Unmute' : 'Mute'} ${esc(s.t)}" data-tip="${s.muted ? 'Unmute' : 'Mute'}">${s.muted ? IC.muted : IC.snd}</button>` : ''}${canSleep && s.live && !s.active ? `<button class="act zz" data-act="sleep" data-id="${s.id}" aria-label="Put ${esc(s.t)} to sleep" data-tip="Sleep (frees its memory)">${IC.zz}</button>` : ''}<button class="act x" data-act="close" data-id="${s.id}" aria-label="Close ${esc(s.t)}" data-tip="Close tab (Delete)">${IC.x}</button></div>`;
-const sheet = (s, extra = '') => `<div class="sheet ${isFresh(s) ? 'fresh' : ''} ${s.active ? 'active' : ''} ${hit(s) ? '' : 'miss'}" data-id="${s.id}" ${/tabindex/.test(extra) ? '' : `tabindex="0" role="button" aria-label="${esc(s.t)}, ${esc(s.d)}. Enter to go to it"`} ${extra}><div class="pg">${face(s)}</div><div class="cap">${s.live ? '<i class="dot" title="Loaded"></i><span class="vh">Loaded. </span>' : ''}${esc(s.t)} <small>· ${esc(s.d)} · ${ago(s)}</small></div>${acts(s)}</div>`;
+const sheet = (s, extra = '') => `<div class="sheet ${isFresh(s) ? 'fresh' : ''} ${s.active ? 'active' : ''} ${onMat(s) ? 'onmat' : ''} ${hit(s) ? '' : 'miss'}" data-id="${s.id}" ${/tabindex/.test(extra) ? '' : `tabindex="0" role="button" aria-label="${esc(s.t)}, ${esc(s.d)}. Enter to go to it"`} ${extra}><div class="pg">${face(s)}</div><div class="cap">${s.live ? '<i class="dot" title="Loaded"></i><span class="vh">Loaded. </span>' : ''}${esc(s.t)} <small>· ${esc(s.d)} · ${ago(s)}</small></div>${acts(s)}</div>`;
 const byRecent = () => [...S].sort((a, b) => b.at - a.at);
 // ---------- render ----------
 function render() {
@@ -341,9 +341,9 @@ function render() {
     view.querySelectorAll('.grp').forEach((g) => { if (tops[g.dataset.g])
         g.querySelector('.gbody').scrollTop = tops[g.dataset.g]; });
     scrollTo(scrollX, wy);
-    view.scrollLeft = vx + panShift;
-    view.scrollTop = vy;
-    panShift = 0;
+    view.scrollLeft = mode === 'trail' ? 0 : vx + panShift;
+    view.scrollTop = mode === 'trail' ? 0 : vy;
+    panShift = 0; // the trail fills the view; a desk scroll would cut it off
     if (mode === 'desk' && cfg.deskPan && !centered && S.length) {
         centered = true;
         centerDesk();
@@ -449,9 +449,11 @@ addEventListener('resize', () => placeQuote());
 new ResizeObserver(() => placeQuote()).observe($('#mat'));
 // Trail view: the trail map, inside the desk. Kept alive across re-renders (tabs change often).
 function renderTrail() {
-    tools.innerHTML = '<span class="help">Each dot is a page you read · click one for details · drag to pan, scroll to zoom</span>';
+    // One "?" for the trail: it opens the map's own legend (what dots, colors and lines mean).
+    tools.innerHTML = '<button class="btn sm" id="trailhow" aria-label="How to read the trail map" title="How to read this map (?)">?</button>';
     if (!view.querySelector('.trailframe'))
         view.innerHTML = '<iframe class="trailframe" src="map.html?embed=1" title="Trail map"></iframe>';
+    $('#trailhow').onclick = () => view.querySelector('.trailframe')?.contentWindow?.postMessage({ type: 'ed-how' }, location.origin);
 }
 function startRename(k) {
     const lab = view.querySelector(`.lab[data-lab="${CSS.escape(k)}"]`);
@@ -476,12 +478,37 @@ function startRename(k) {
 }
 // grid
 // Default shape: 2 rows for small stacks; big stacks spread as wide as the screen allows.
+// Measured from the grid's real width (sidebar, details panel and paddings already taken out),
+// so a stack never comes out wider than the window and gets cut off on the right.
 function fitCols() {
-    const W = innerWidth - (cfg.studio && studioWide() ? 232 + (inspId != null ? 340 : 0) : 0);
-    const cw = small() ? 160 : 199, gutter = Math.max(W * 0.05, 16);
-    return Math.max(2, Math.floor((W - gutter * 2 - 44 + 22) / (cw + 22)));
+    const W = view.clientWidth || innerWidth, pad = Math.max(innerWidth * 0.05, 16) * 2 + 18 + 8 + 2 + 14 + 16; // .hs padding, .grp padding + border, .gbody padding, scrollbar
+    const cw = small() ? 160 : 199;
+    return Math.max(1, Math.floor((W - pad + 22) / (cw + 22)));
 }
-const gcols = (key, n) => Math.max(1, Math.min(n, (key === '_loose' ? looseCols : stacks[key]?.cols) || Math.min(Math.ceil(n / 2), fitCols())));
+const gcols = (key, n) => Math.max(1, Math.min(n, fitCols(), (key === '_loose' ? looseCols : stacks[key]?.cols) || Math.min(Math.ceil(n / 2), fitCols())));
+// A tall stack scrolls inside its box. Size each box to whole rows that fit above the focus mat,
+// so the last row isn't cut in half, and fade the bottom edge when there's more below.
+function fitGrid() {
+    if (mode !== 'grid')
+        return;
+    const m = $('#mat').getBoundingClientRect(), floor = cfg.matSide !== 'left' && m.height ? Math.min(innerHeight, m.top) : innerHeight;
+    view.querySelectorAll('.gbody').forEach((b) => {
+        // Measure the rows as laid out: where each row starts, and how tall the last one is with its caption.
+        const st = b.scrollTop;
+        b.style.maxHeight = 'none';
+        const br = b.getBoundingClientRect(), tops = [...new Set([...b.querySelectorAll('.sheet')].map((e) => Math.round(e.getBoundingClientRect().top - br.top)))].sort((x, y) => x - y);
+        if (!tops.length)
+            return;
+        const tail = b.scrollHeight - tops[tops.length - 1]; // the last row, caption included
+        let rows = tops.length;
+        while (rows > 1 && br.top + tops[rows - 1] + tail > floor - 12)
+            rows--; // whole rows only, above the mat
+        b.style.maxHeight = `${tops[rows - 1] + tail}px`;
+        b.scrollTop = st;
+        b.classList.toggle('more', b.scrollHeight - b.scrollTop > b.clientHeight + 4);
+    });
+}
+addEventListener('resize', () => fitGrid());
 function renderGrid() {
     tools.innerHTML = `<button class="btn" id="gprev">← Previous stacks</button><button class="btn" id="gnext">Next stacks →</button><span class="help">Newest stack first · drag a stack's right edge to reshape · click a name to rename</span>`;
     const recent = (items) => Math.max(...items.map((s) => s.at));
@@ -499,6 +526,8 @@ function renderGrid() {
     }).join('') || `<p class="nores">No sheets match "${esc(q)}".</p>`}</div>`;
     const hs = $('#hs');
     hs.scrollLeft = sx;
+    requestAnimationFrame(fitGrid);
+    hs.querySelectorAll('.gbody').forEach((b) => b.addEventListener('scroll', () => b.classList.toggle('more', b.scrollHeight - b.scrollTop > b.clientHeight + 4), { passive: true }));
     const step = (d) => hs.scrollBy({ left: d * hs.clientWidth * 0.7, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     $('#gprev').onclick = () => step(-1);
     $('#gnext').onclick = () => step(1);

@@ -48,3 +48,22 @@ test('stack names are short and start with a capital', () => {
   assert.equal(niceName('  planning   my trip '), 'Planning my trip');
   assert.equal(niceName('x'.repeat(80)).length, 40);
 });
+
+test('cleanTopicName drops echoed prompt text and junk', async () => {
+  const { cleanTopicName } = await import('../../extension/focus.js');
+  assert.equal(cleanTopicName('2 to 4 words'), '');
+  assert.equal(cleanTopicName('"2-4 words"'), '');
+  assert.equal(cleanTopicName('Group 3'), '');
+  assert.equal(cleanTopicName(''), '');
+  assert.equal(cleanTopicName(null), '');
+  assert.equal(cleanTopicName('123'), '');
+  assert.equal(cleanTopicName('a very long rambling name that goes on and on forever'), '');
+});
+
+test('cleanTopicName tidies good names and refuses ones already used', async () => {
+  const { cleanTopicName } = await import('../../extension/focus.js');
+  assert.equal(cleanTopicName('  "lisbon trip planning". '), 'Lisbon trip planning');
+  assert.equal(cleanTopicName('[2] Rust async errors'), 'Rust async errors');
+  assert.equal(cleanTopicName('Rust async errors', ['rust async errors']), '');
+  assert.equal(cleanTopicName('Word games'), 'Word games');
+});

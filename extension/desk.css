@@ -114,7 +114,8 @@ kbd{font:500 11.5px/1 var(--font);border:1px solid var(--line2);border-radius:va
 .btn:active{background:var(--fill3)}
 .btn:disabled{opacity:.45;cursor:default;background:none}
 .surface{position:relative;overflow:hidden}
-.note{padding:12px max(5vw,16px) 28px;color:var(--muted);font-size:var(--fs-s);border-top:1px solid var(--line);margin:0}
+.note{padding:12px max(5vw,16px) 28px;color:var(--muted);font-size:var(--fs-s);border-top:1px solid var(--line);margin:0;text-align:center;text-wrap:balance}
+body.mat-bottom .note{padding-bottom:56px}
 
 /* a sheet: a 320x240 page top, scaled by --s */
 .sheet{--s:.56;position:relative;width:calc(320px*var(--s));height:calc(240px*var(--s));flex:none;cursor:grab;user-select:none}
@@ -133,9 +134,9 @@ kbd{font:500 11.5px/1 var(--font);border:1px solid var(--line2);border-radius:va
 .sheet.active .pg{outline:2px solid var(--ink);outline-offset:3px}
 
 /* sheet actions */
-.acts{position:absolute;top:-10px;right:-10px;display:flex;gap:4px;z-index:3}
-.act{width:26px;height:26px;padding:0;border:0;border-radius:7px;background:rgb(22 26 24/.92);color:var(--ink);display:grid;place-items:center;cursor:pointer;box-shadow:0 0 0 1px rgb(255 255 255/.1),0 2px 8px rgb(0 0 0/.4);transition:opacity var(--t1),background-color var(--t1)}
-.act svg{width:14px;height:14px}
+.acts{position:absolute;top:-10px;right:-10px;display:flex;gap:3px;z-index:3}
+.act{width:24px;height:24px;padding:0;border:0;border-radius:7px;background:rgb(22 26 24/.92);color:var(--ink);display:grid;place-items:center;cursor:pointer;box-shadow:0 0 0 1px rgb(255 255 255/.1),0 2px 8px rgb(0 0 0/.4);transition:opacity var(--t1),background-color var(--t1)}
+.act svg{width:13px;height:13px}
 .act.x,.act.zz{opacity:0;transition:opacity var(--t1)}
 .sheet:hover .act.x,.sheet:hover .act.zz,.act:focus-visible{opacity:1}
 .act.snd{background:var(--ink);color:var(--on-light)}
@@ -163,6 +164,8 @@ kbd{font:500 11.5px/1 var(--font);border:1px solid var(--line2);border-radius:va
 .pile:hover .pbtns,.pile:focus-within .pbtns,.pile.onmat .pbtns .pmat.on{opacity:1}
 .pile.onmat .pbtns{opacity:1}.pile.onmat:not(:hover):not(:focus-within) .pbtns .pout{opacity:0}
 @media(hover:none){.pile .pbtns{opacity:1}}
+/* a stack has its own mat button (top-left), so its top sheet keeps only peek, sound, sleep, close */
+.pile .sheet .act.mt,.pile .sheet .act.sk{display:none}
 .pbtns .pmat{background:rgb(22 26 24/.92);color:var(--ink);box-shadow:0 0 0 1px rgb(255 255 255/.1),0 2px 8px rgb(0 0 0/.4)}
 .pile .lab small{font-weight:400}
 .pile .lab:hover{background:#fff}
@@ -179,6 +182,7 @@ kbd{font:500 11.5px/1 var(--font);border:1px solid var(--line2);border-radius:va
 .gname:hover,.gname:focus{border-color:var(--line3);outline:none}
 .ghead small{color:var(--muted);font-size:var(--fs-s);white-space:nowrap}
 .gbody{max-height:min(68vh,620px);overflow-y:auto;overflow-x:hidden;padding:14px 14px 0 0}
+.gbody.more{-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 56px),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 56px),transparent)}
 .gbody.snap{transition:width .2s cubic-bezier(.2,.8,.2,1)}
 .gr{--cw:199px;display:grid;gap:44px 22px;padding-bottom:40px}
 .gr .sheet{--s:.62;cursor:pointer}
@@ -234,7 +238,11 @@ body.mat-left.drag #mat:not(.open) .mathandle{padding:16px 40px;min-height:320px
 .matghost{position:fixed;z-index:400;pointer-events:none;filter:drop-shadow(0 18px 18px #0006)}
 .act.mt{opacity:0;transition:opacity var(--t1)}
 .sheet:hover .act.mt,.act.mt:focus-visible{opacity:1}
-.act.mt.on{opacity:1;background:var(--acc);color:var(--on-light)}
+.act.mt.on{background:var(--acc);color:var(--on-light)}
+/* "On your mat" is a small yellow tab peeking over the sheet's top-left edge, like a bookmark.
+   The mat button itself shows only on hover, so nothing sits on top of the page picture. */
+.sheet.onmat::before{content:"";position:absolute;left:10px;top:-4px;width:26px;height:7px;border-radius:3px 3px 2px 2px;background:var(--acc);z-index:2;box-shadow:0 0 0 1.5px var(--canvas,var(--desk2)),0 1px 2px rgb(0 0 0/.2);pointer-events:none}
+#mat .sheet.onmat::before,.pile .sheet:not([data-top])::before{display:none}
 .pile .sheet:not([data-top]) .act.mt.on{display:none}
 @media(hover:none){.act.mt{opacity:1}}
 
@@ -342,7 +350,7 @@ body.no-help .tipsq{display:none}
 .tipsq>summary{list-style:none;width:var(--ctl);height:var(--ctl);border-radius:var(--r);box-shadow:inset 0 0 0 1px var(--line2);color:var(--ink2);display:grid;place-items:center;cursor:pointer;font:600 var(--fs-m) var(--font)}
 .tipsq>summary:hover,.tipsq[open]>summary{background:var(--fill2);color:var(--ink)}
 .tipsq>summary::-webkit-details-marker{display:none}
-.tippop{position:absolute;top:calc(100% + 8px);left:0;z-index:60;width:max-content;max-width:min(340px,80vw);background:var(--panel);border:1px solid var(--line2);border-radius:var(--r-l);padding:12px 14px;color:var(--ink2);font-size:var(--fs-s);line-height:1.8;box-shadow:var(--pop)}
+.tippop{position:absolute;top:calc(100% + 8px);left:0;z-index:60;width:max-content;min-width:260px;max-width:min(340px,80vw);background:var(--panel);border:1px solid var(--line2);border-radius:var(--r-l);padding:12px 14px;color:var(--ink2);font-size:var(--fs-s);line-height:1.8;box-shadow:var(--pop)}
 @media (max-width:900px){
   header .tools{order:3;flex:1 0 100%}
 }
@@ -595,3 +603,4 @@ body:not(.paper).mat-light .mathandle:hover{background:var(--mat2)}
 body:not(.paper).mat-light .mathandle span{color:#6b726e;opacity:1}
 body:not(.paper).mat-light #mat .matpanel .pg{box-shadow:0 0 0 1px rgb(20 30 25/.1),0 10px 24px -12px rgb(20 30 25/.35)}
 body:not(.paper).mat-light #mat .matpanel .cap .dot{background:#2f9e5b}
+#trailhow{width:var(--ctl);padding:0;font-weight:600}

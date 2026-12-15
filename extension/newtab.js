@@ -111,7 +111,7 @@ function focusBar() {
     if (cur && !editFocus)
         return `<div class="fbar set"><p class="focus-title" role="heading" aria-level="2">${esc(cur)}</p><button class="btn sm" id="fchange" title="Set a new focus">Change</button></div>`;
     return `<form class="fbar" id="fform" role="search" aria-label="Set your focus"><input id="fin" class="fin" type="text" maxlength="200" placeholder="What are you working on?" value="${esc(editFocus ? cur : '')}" aria-label="What are you working on?" autocomplete="off" spellcheck="false"><button class="btn go" type="submit">Set focus</button>${editFocus ? '<button class="btn" type="button" id="fcancel">Cancel</button>' : ''}</form>
-    <p class="fhint">Gathers the tabs that go with it into one stack on your mat.${api.omnibox ? ' From any page: type <kbd>d</kbd> then <kbd>focus</kbd> and what you\'re working on in the address bar.' : ''}</p>`;
+    <p class="fhint">Gathers the tabs that go with it into one stack on your mat.${api.omnibox ? '<br>Shortcut from any page: in the address bar, type <kbd>d focus</kbd> and your words, like <kbd>d focus Lisbon trip</kbd>.' : ''}</p>`;
 }
 function bindFocus() {
     const form = document.getElementById('fform'), ch = document.getElementById('fchange');

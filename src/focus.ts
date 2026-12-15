@@ -49,3 +49,17 @@ export function mergeObvious(ai: FocusResult, words: FocusResult): FocusResult {
   const extra = words.picks.filter((p) => p.keep && !have.has(p.id)).map((p) => ({ ...p, keep: false }));
   return { ...ai, picks: [...ai.picks, ...extra] };
 }
+
+// A topic name from the model, checked before it goes on the map. Small models sometimes echo
+// the prompt ("2 to 4 words"), add quotes or numbering, or ramble; those give '' so the map keeps
+// its own guess. `taken` holds names already in use, so two groups never share one name.
+export function cleanTopicName(raw: unknown, taken: Iterable<string> = []): string {
+  let n = String(raw ?? '').replace(/[\r\n\t]+/g, ' ').trim();
+  n = n.replace(/^(\[\d+\]|\d+[.):])\s*/, '').replace(/^["'“”‘’`*]+|["'“”‘’`*.:;,]+$/g, '').replace(/\s+/g, ' ').trim();
+  if (!n || n.length > 40 || n.split(' ').length > 6) return '';
+  if (/\b\d+\s*(to|-|–)\s*\d+\s*words?\b|\bwords?\b.*\bgroup|^(name|names|group|topic|title|untitled|unknown|n\/a|none)\s*\d*$/i.test(n)) return '';
+  if (!/\p{L}/u.test(n)) return '';
+  const low = n.toLowerCase();
+  for (const t of taken) if (t.trim().toLowerCase() === low) return '';
+  return n.charAt(0).toUpperCase() + n.slice(1);
+}
