@@ -9,6 +9,14 @@ the extension, not for developers. The release workflow turns Unreleased into th
 
 ## [Unreleased]
 
+### Fixed
+- **Grid stacks fit the window.** Stacks no longer run off the right edge, and each one shows whole rows above the mat instead of cutting the last row in half. A soft fade says there's more to scroll.
+- **Calmer sheets.** Sheets on your mat get a small yellow tab on their top edge instead of a badge over the page. Stacks show fewer, smaller buttons on hover.
+- **Desk footer tips** sit clear of the Focus mat tab.
+- **Trail map names.** Topic names that make no sense (like the model repeating "2 to 4 words") are thrown out, two groups never share a name, and page names no longer sit on top of each other or on other dots. The map leaves room for the group list in the corner.
+- **Trail view "?"** in the desk now opens the map's full legend.
+- **Clearer address-bar tip** on the new tab: type **d focus** and your words, for example *d focus Lisbon trip*.
+
 ## [1.2.1] - 2026-12-15
 
 ### Added

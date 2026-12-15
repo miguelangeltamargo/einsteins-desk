@@ -22,13 +22,14 @@
 }
 </script>
 </head>
-<body>
+<body class="paper">
 <header>
   <div class="brand"><h1>Trail map</h1><p id="count"></p></div>
   <div class="ctrls">
     <div class="seg" role="group" aria-label="Time"><button data-range data-v="day">Today</button><button data-range data-v="3d">3 days</button><button data-range data-v="week">Week</button><button data-range data-v="month">Month</button></div>
     <div class="seg" role="group" aria-label="Group pages by"><button data-group data-v="topic" id="g-topic">Topics</button><button data-group data-v="site">Sites</button></div>
     <input id="q" type="search" placeholder="Find a page" aria-label="Find a page" autocomplete="off">
+    <button class="btn hq" id="howbtn" aria-expanded="false" aria-controls="how" title="How to read this map (?)">?</button>
     <button class="btn" id="desk">Open the desk</button>
   </div>
 </header>
@@ -38,6 +39,19 @@
   <nav id="legend" aria-label="Groups"></nav>
   <div class="zoom" role="group" aria-label="Zoom"><button class="btn" id="zout" aria-label="Zoom out" title="Zoom out (−)">−</button><button class="btn" id="fit" title="Fit the map (0)">Fit</button><button class="btn" id="zin" aria-label="Zoom in" title="Zoom in (+)">+</button></div>
   <aside id="info" hidden aria-live="polite"></aside>
+  <aside id="how" hidden role="dialog" aria-labelledby="howtitle">
+    <h2 id="howtitle">How to read this map</h2>
+    <ul>
+      <li><svg viewBox="0 0 40 24" aria-hidden="true"><circle cx="9" cy="12" r="4" class="k"/><circle cx="28" cy="12" r="9" class="k"/></svg><span><b>A dot is a page you read.</b> The bigger it is, the longer you spent on it.</span></li>
+      <li><svg viewBox="0 0 40 24" aria-hidden="true"><circle cx="9" cy="12" r="6" class="k" fill-opacity=".35"/><circle cx="28" cy="12" r="6" class="k"/></svg><span><b>Brighter = more recent.</b> Faded dots are pages from earlier in the time range.</span></li>
+      <li><svg viewBox="0 0 40 24" aria-hidden="true"><circle cx="7" cy="12" r="5" class="c1"/><circle cx="20" cy="12" r="5" class="c2"/><circle cx="33" cy="12" r="5" class="c3"/></svg><span><b>Color is the group:</b> a topic (with AI on) or a site. The list at the bottom left names each one; click a name to go to it.</span></li>
+      <li><svg viewBox="0 0 40 24" aria-hidden="true"><path d="M4 16 Q20 4 36 16" class="e"/></svg><span><b>Solid line:</b> you followed a link from one page to the other.</span></li>
+      <li><svg viewBox="0 0 40 24" aria-hidden="true"><path d="M4 16 Q20 4 36 16" class="e then"/></svg><span><b>Dashed line:</b> you read them one after the other, within half an hour.</span></li>
+      <li><svg viewBox="0 0 40 24" aria-hidden="true"><circle cx="20" cy="12" r="5" class="k"/><circle cx="20" cy="12" r="9" class="ring"/></svg><span><b>Ring:</b> the page you picked. Its details open on the right.</span></li>
+    </ul>
+    <p>Names show for the pages you read longest. Drag to move around, scroll or pinch to zoom, <kbd>0</kbd> fits the map, <kbd>Esc</kbd> closes this.</p>
+    <button class="btn" id="howclose">Got it</button>
+  </aside>
 </main>
 <script type="module">
   const { putVisit, clearVisits } = await import('../extension/db.js');

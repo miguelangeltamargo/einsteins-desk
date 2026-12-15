@@ -111,3 +111,4 @@ body.paper .edge.on{stroke:rgb(20 30 25/.7)}
 body.paper .node:hover circle:first-child,body.paper .node:focus-visible circle:first-child{stroke:#161a18}
 body.paper .node .ring{stroke:#161a18}
 body.paper .node text,body.paper .gname{stroke:var(--canvas)}
+body.embed #howbtn{display:none}
