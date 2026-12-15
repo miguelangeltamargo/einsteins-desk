@@ -97,7 +97,9 @@
         "optional": [
           "websiteContent",
           "browsingActivity",
-          "searchTerms"
+          "searchTerms",
+          "personallyIdentifyingInfo",
+          "authenticationInfo"
         ]
       }
     }

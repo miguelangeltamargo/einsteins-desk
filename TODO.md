@@ -41,7 +41,7 @@ Code side is done: photos are hotlinked from Unsplash's own image URLs, the prox
 
 ### Infrastructure and security
 - [x] AI gateway Worker (`ed-ai-gateway`), WAF rule (only chat/embed/tags/search allowed) and the signup fixes + Turnstile are deployed.
-- [ ] Renew the Cloudflare API token the beta worker uses (`CF_API_TOKEN`, Access: Service Tokens Edit) before **~Mar 10, 2027**, or Approve/Make key fail. `npx wrangler secret put CF_API_TOKEN`, no redeploy.
+- [ ] Email sign-in (branch `email-signin` here + cloudstructured-site): apply `schema.sql` to D1, `RESEND_API_KEY` on the gateway, WAF rule allows `/auth/*`, remove the Access app on ai.cloudstructured.com. After that the `CF_API_TOKEN` (expires ~Mar 10, 2027) is only needed to delete old service tokens.
 - [ ] Turn on 2FA on the Cloudflare account.
 - [ ] Ollama caps on the PC via `setx` (context/length limits as a second layer behind the gateway).
 - [ ] Confirm `ssh.cloudstructured.com` is protected by Cloudflare Access.
@@ -50,7 +50,7 @@ Code side is done: photos are hotlinked from Unsplash's own image URLs, the prox
 - [ ] Ubuntu Server dual boot, at the very end. Shrinking C: is blocked by restore points.
 
 ### Later / paid tier
-- [ ] Key-checking gateway with per-user accounts and billing (hosted AI tier). Until then, one Cloudflare Access service token per beta tester.
+- [ ] Billing for the hosted AI tier. Accounts are there: testers sign in with their email (gateway sessions), no more service tokens.
 - [ ] End-to-end encrypted sync (see **Secure sync** below).
 
 ## Done
@@ -148,6 +148,6 @@ Your trail and map on every device, without the server ever being able to read t
 
 ## Business (after the free version ships)
 - [ ] **Stronger UX/UI concept** before marketing to people with ADHD.
-- [ ] **Paid hosted AI server** people can buy: a gateway that checks keys, per-user accounts, billing. Until then: one Cloudflare Access service token per beta tester.
+- [ ] **Paid hosted AI server** people can buy: email sign-in and per-user sessions are done (gateway); still needed: plans and billing.
 - [ ] Revisit **federated learning** only for the paid, many-user version (learning from everyone's trails without collecting them centrally). Not needed for one user and one server.
 

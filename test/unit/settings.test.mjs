@@ -9,6 +9,8 @@ test('AI is off by default, so a fresh install makes no network requests', () =>
   assert.equal(DEFAULTS.aiHistory, false);
   assert.equal(DEFAULTS.aiKeyId, '');
   assert.equal(DEFAULTS.aiKeySecret, '');
+  assert.equal(DEFAULTS.aiToken, '');
+  assert.equal(DEFAULTS.aiEmail, '');
 });
 
 test('withDefaults() fills in missing settings', () => {

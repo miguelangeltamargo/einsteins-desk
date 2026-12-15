@@ -13,6 +13,10 @@ export const needsDataConsent = !!api.runtime.getManifest().browser_specific_set
 export const SEARCH_DATA = ['searchTerms']; // asked for separately, when "Find new pages" is turned on
 export const hasSearchConsent = () => !needsDataConsent || api.permissions.contains({ data_collection: SEARCH_DATA }).catch(() => false);
 export const hasDataConsent = () => !needsDataConsent || api.permissions.contains({ data_collection: AI_DATA }).catch(() => false);
+// Email sign-in sends your email address and a one-time code to the model server: asked for on
+// the "Email me a code" click.
+export const SIGNIN_DATA = ['personallyIdentifyingInfo', 'authenticationInfo'];
+export const hasSigninConsent = () => !needsDataConsent || api.permissions.contains({ data_collection: SIGNIN_DATA }).catch(() => false);
 // "ai.example.com" → https://ai.example.com; "localhost:11434" → http://localhost:11434.
 // Plain http only for this computer and the local network, where TLS isn't set up.
 export function serverUrl(raw) {
@@ -39,12 +43,17 @@ async function call(path, body, timeoutMs = 60000) {
     const base = serverUrl(s.aiEndpoint);
     if (!base)
         throw new Error('Enter the model server address in Settings, for example ai.example.com');
-    // A server behind Cloudflare Access needs the service token on every request.
-    // Ollama itself has no passwords, so this key is what keeps strangers off the GPU.
+    // Ollama itself has no passwords, so something has to keep strangers off the GPU:
+    // - signed in with your email (the beta server): a session token, sent as a Bearer token;
+    // - a server behind Cloudflare Access: its service token (Advanced in Settings);
+    // - your own server on localhost or an SSH tunnel: nothing.
+    const token = String(s.aiToken || '').trim();
     const id = String(s.aiKeyId || '').trim(), secret = String(s.aiKeySecret || '').trim();
     const full = /^https?:\/\//.test(path), url = full ? path : base + path;
     const sameServer = !full || new URL(url).origin === new URL(base).origin;
-    const headers = id && secret && sameServer ? { 'CF-Access-Client-Id': id, 'CF-Access-Client-Secret': secret } : {};
+    const headers = !sameServer ? {}
+        : token ? { Authorization: `Bearer ${token}` }
+            : id && secret ? { 'CF-Access-Client-Id': id, 'CF-Access-Client-Secret': secret } : {};
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
     try {
@@ -54,9 +63,9 @@ async function call(path, body, timeoutMs = 60000) {
             ? { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal, redirect: 'manual' }
             : { headers, signal: ctl.signal, redirect: 'manual' });
         if (res.type === 'opaqueredirect' || res.status === 401 || (res.status >= 300 && res.status < 400)) {
-            throw new Error(id && secret
-                ? 'The server turned down the access key. Check the key ID and secret in Settings.'
-                : 'This server needs an access key. Fill in the key ID and secret in Settings.');
+            throw new Error(token ? 'You\'ve been signed out of the model server. Sign in again in Settings → AI.'
+                : id && secret ? 'The server turned down the access key. Check the key ID and secret in Settings → AI → Advanced.'
+                    : 'This server needs you to sign in. Open Settings → AI and sign in with your email.');
         }
         // 403 from Ollama usually means OLLAMA_ORIGINS doesn't allow extension pages
         // (or, behind a Cloudflare Tunnel, the tunnel isn't sending Host: localhost:11434).
@@ -76,6 +85,63 @@ async function call(path, body, timeoutMs = 60000) {
     finally {
         clearTimeout(timer);
     }
+}
+// ---------- email sign-in ----------
+// The model server emails a 6-digit code; the code buys a session token that call() then sends.
+// Only for servers that offer it (the Einstein's Desk beta gateway). Your own Ollama doesn't need it.
+async function authPost(server, path, body, token = '') {
+    const base = serverUrl(server);
+    if (!base)
+        throw new Error('Enter the model server address first, for example ai.example.com');
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 20000);
+    try {
+        const res = await fetch(base + path, {
+            method: 'POST', body: JSON.stringify(body), signal: ctl.signal, redirect: 'manual',
+            headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        });
+        if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400))
+            throw new Error('This server is behind Cloudflare Access, which turned the sign-in away. Use an access key under Advanced instead.');
+        if (res.status === 404 || res.status === 405)
+            throw new Error('This server doesn\'t offer email sign-in. If it\'s your own server, you don\'t need to sign in.');
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok)
+            throw new Error(typeof j.error === 'string' ? j.error : `The server answered with an error (HTTP ${res.status}).`);
+        return j;
+    }
+    catch (e) {
+        if (e.name === 'AbortError')
+            throw new Error('The model server took too long to answer. Try again.');
+        if (e instanceof TypeError)
+            throw new Error(`Can't reach ${base.replace(/^https?:\/\//, '')}. Check the address.`);
+        throw e;
+    }
+    finally {
+        clearTimeout(timer);
+    }
+}
+// "Firefox on macOS": a name for this browser on the server's list of your sign-ins. Nothing more.
+export function deviceName(ua = globalThis.navigator?.userAgent || '') {
+    const b = /Zen\//.test(ua) ? 'Zen' : /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+    const os = /Mac OS X|Macintosh/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Linux/.test(ua) ? 'Linux' : '';
+    return os ? `${b} on ${os}` : b;
+}
+// Step 1: email me a code. Returns the server's message to show.
+export async function requestCode(server, email) {
+    const j = await authPost(server, '/auth/code', { email });
+    return typeof j.message === 'string' ? j.message : 'Check your email for a 6-digit code.';
+}
+// Step 2: the code from the email. Returns the session token to save in Settings.
+export async function verifyCode(server, email, code) {
+    const j = await authPost(server, '/auth/verify', { email, code, device: deviceName() });
+    if (typeof j.token !== 'string' || !j.token)
+        throw new Error('The server didn\'t send a sign-in back. Try again.');
+    return { token: j.token, email: typeof j.email === 'string' ? j.email : email };
+}
+// Ends this browser's session on the server. Best effort: signing out here works even offline.
+export async function signOutServer(server, token) {
+    if (token)
+        await authPost(server, '/auth/signout', {}, token).catch(() => { });
 }
 // messages: [{ role: 'system' | 'user' | 'assistant', content }]. Returns the reply text.
 // Thinking is off: these are short tasks (name a stack, keep/drop a sheet) and

@@ -37,6 +37,11 @@ body:not(.footer) .note{display:none}
 #settings input[type=number],#settings input[type=text]{width:64px;font:var(--fs-m) var(--font);height:30px;padding:0 8px;border-radius:var(--r-s);border:1px solid var(--line2);background:var(--field);color:var(--ink)}
 #settings input[type=text]{width:100%;margin-top:4px;font-family:var(--mono);font-size:13px}
 #settings label span:has(>input[type=text]){flex:1}
+#settings input[type=email]{width:100%;margin-top:4px;font:var(--fs-m) var(--font);height:30px;padding:0 8px;border-radius:var(--r-s);border:1px solid var(--line2);background:var(--field);color:var(--ink);box-sizing:border-box}
+#settings .signin{margin:4px 0 10px}
+#settings .signin .btn+.btn{margin-left:6px}
+#settings [data-fold=aikey]{margin:2px 0 8px}#settings [data-fold=aikey]>summary{font:500 var(--fs-m) var(--font);padding:6px 2px}
+#settings #signcode{font-size:16px;letter-spacing:.15em}
 #settings .off{opacity:.5;cursor:not-allowed}
 #settings .tag{font-size:11px;font-weight:600;letter-spacing:.01em;background:var(--fill3);border-radius:var(--r-xs);padding:1px 6px;margin-left:6px;color:var(--ink)}
 #settings .stat{color:var(--muted);font-size:13px;margin:4px 0 10px}
