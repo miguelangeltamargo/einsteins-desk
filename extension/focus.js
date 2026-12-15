@@ -1,0 +1,44 @@
+const STOP = new Set('a an and are as at be but by for from how i in into is it its me my of on or our so that the their this to up we what when where which with you your about some more work working on doing do get make plan planning today stuff things'.split(' '));
+// The words that carry meaning, cut to a stem so "planning", "plans" and "planned" meet.
+export function focusWords(text) {
+    const out = new Set();
+    for (const w of text.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').split(/[^\p{L}\p{N}+#]+/u)) {
+        if (!w || STOP.has(w) || (w.length < 3 && !/\d/.test(w)))
+            continue;
+        out.add(stem(w));
+    }
+    return [...out];
+}
+function stem(w) {
+    if (w.length > 5)
+        w = w.replace(/(ings?|ed|ly)$/, '');
+    if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss'))
+        w = w.slice(0, -1);
+    return w.slice(0, 7); // "typescript" matches "TypeScript handbook" and "typescriptlang.org"
+}
+// Score: a word in the title or site counts 3, in the page text 1 (at most once per word).
+export function localFocus(focus, sheets, { yes = [], no = [], hint = '', max = 24 } = {}) {
+    const words = focusWords(`${focus} ${hint}`), noSet = new Set(no), yesSet = new Set(yes);
+    const scored = sheets.filter((s) => !noSet.has(s.id)).map((s) => {
+        const head = `${s.t} ${s.d}`.toLowerCase(), body = (s.text || '').toLowerCase();
+        let score = 0;
+        for (const w of words)
+            score += head.includes(w) ? 3 : body.includes(w) ? 1 : 0;
+        return { id: s.id, score: words.length ? score / (3 * words.length) : 0 };
+    }).filter((p) => p.score > 0 || yesSet.has(p.id)).sort((a, b) => b.score - a.score).slice(0, max);
+    const best = scored[0]?.score || 0;
+    return {
+        name: niceName(focus),
+        // Keep the clear matches (a title or site hit, close to the best one); the rest are "maybe".
+        picks: scored.map((p) => ({ ...p, keep: yesSet.has(p.id) || (p.score >= 1 / 3 && p.score >= best * 0.5) })),
+    };
+}
+// "planning my trip to lisbon" -> "Planning my trip to lisbon", at most 40 characters.
+export const niceName = (focus) => { const f = focus.trim().replace(/\s+/g, ' ').slice(0, 40); return f.charAt(0).toUpperCase() + f.slice(1); };
+// AI and words agree on what's obvious: sheets whose title names the focus but the model left
+// out come back as "maybe" (never ticked for you), so they're one tick away instead of missing.
+export function mergeObvious(ai, words) {
+    const have = new Set(ai.picks.map((p) => p.id));
+    const extra = words.picks.filter((p) => p.keep && !have.has(p.id)).map((p) => ({ ...p, keep: false }));
+    return { ...ai, picks: [...ai.picks, ...extra] };
+}

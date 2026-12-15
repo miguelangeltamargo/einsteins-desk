@@ -94,6 +94,35 @@ function sec(k: Sec, body: string, title = esc(NAMES[k])) {
   const folded = cfg.ntFold.includes(k);
   return `<section class="sec" data-sec="${k}"><h2><button class="foldbtn" data-fold="${k}" aria-expanded="${!folded}">${ICON.fold}<span>${title}</span></button></h2>${folded ? '' : `<div class="secbody">${body}</div>`}</section>`;
 }
+// ---------- the focus bar: say what you're working on, right here ----------
+// Set: your focus as the headline, with Change. Not set (or changing): a box to type it in.
+// Submitting gathers the matching sheets into a stack on the desk (with AI, by meaning; without,
+// by words). The same works from the address bar: d focus <what you're working on>.
+let editFocus = false;
+function focusBar() {
+  const cur = mat.name;
+  if (cur && !editFocus) return `<div class="fbar set"><p class="focus-title" role="heading" aria-level="2">${esc(cur)}</p><button class="btn sm" id="fchange" title="Set a new focus">Change</button></div>`;
+  return `<form class="fbar" id="fform" role="search" aria-label="Set your focus"><input id="fin" class="fin" type="text" maxlength="200" placeholder="What are you working on?" value="${esc(editFocus ? cur : '')}" aria-label="What are you working on?" autocomplete="off" spellcheck="false"><button class="btn go" type="submit">Set focus</button>${editFocus ? '<button class="btn" type="button" id="fcancel">Cancel</button>' : ''}</form>
+    <p class="fhint">Gathers the tabs that go with it into one stack on your mat.${api.omnibox ? ' From any page: type <kbd>d</kbd> then <kbd>focus</kbd> and what you\'re working on in the address bar.' : ''}</p>`;
+}
+function bindFocus() {
+  const form = document.getElementById('fform') as HTMLFormElement | null, ch = document.getElementById('fchange');
+  if (ch) ch.onclick = () => { editFocus = true; draw(); $<HTMLInputElement>('#fin').focus(); $<HTMLInputElement>('#fin').select(); };
+  if (!form) return;
+  const i = $<HTMLInputElement>('#fin');
+  const cancel = () => { editFocus = false; draw(); document.getElementById('fchange')?.focus(); };
+  if (document.getElementById('fcancel')) $('#fcancel').onclick = cancel;
+  i.onkeydown = (e) => { if (e.key === 'Escape' && editFocus) { e.stopPropagation(); cancel(); } };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const v = i.value.trim().slice(0, 200); if (!v) { i.focus(); return; }
+    // The desk shows what it found for you to check, then makes the stack.
+    await api.runtime.sendMessage({ type: 'open-desk', focus: v }).catch(() => {});
+    const me = await api.tabs.getCurrent().catch(() => null);
+    if (me?.id != null) api.tabs.remove(me.id).catch(() => {});
+  };
+}
+
 // ---------- paper look: the focus as a headline, mat sheets as small pictures ----------
 const paper = () => cfg.ntBg === 'paper';
 const SIDE = new Set<Sec>(['pins', 'trail']); // paper puts these in the right-hand column
@@ -105,7 +134,7 @@ function paperMat() {
     last ? `You were last on <b>${esc(last.title || last.d)}</b>, ${ago(last.at)}.` : ''].join(' ');
   const cards = mat.items.map((x) => { known.set(x.url, { url: x.url, title: x.title, d: x.d, fav: x.fav });
     return `<div class="msheet"><a class="row mlink" href="${esc(x.url)}" data-tab="${x.tabId ?? ''}"><span class="mpg">${x.tabId != null ? `<img alt="" data-bite="${x.tabId}" ${bites.has(x.tabId) ? `src="${esc(bites.get(x.tabId))}"` : 'hidden'}>` : ''}<span class="mph">${esc(x.d)}</span></span><span class="mt">${esc(x.title || x.url)}<small>${esc(x.d)}${x.kind === 'asleep' ? ' · asleep' : ''}</small></span></a>${acts(x, false)}</div>`; }).join('');
-  return `<section class="sec hero" data-sec="mat"><p class="date">${esc(today())}</p><p class="focus-title" role="heading" aria-level="2">${esc(mat.name || 'Your focus mat')}</p><p class="lede">${lede}</p>
+  return `<section class="sec hero" data-sec="mat"><p class="date">${esc(today())}</p>${focusBar()}<p class="lede">${lede}</p>
     ${n ? `<h2><button class="foldbtn" data-fold="mat" aria-expanded="${!folded}">${ICON.fold}<span>On your mat</span></button></h2>${folded ? '' : `<div class="secbody"><div class="msheets">${cards}</div></div>`}` : ''}</section>`;
 }
 // A small picture of the trail: the last pages in order along a gentle line, bigger = read longer.
@@ -178,7 +207,7 @@ function spotlight() {
   const chips = [...pins.slice(0, 5).map((p) => `<a class="chip" href="${esc(p.url)}">${fav(p)}${esc(p.title || p.d)}</a>`),
     cont ? `<a class="chip" href="${esc(cont.url)}" ${cont.tabId != null ? `data-tab="${cont.tabId}"` : ''}>Pick up: ${esc((cont.title || cont.d).slice(0, 40))}</a>` : '',
     cfg.trail ? '<a class="chip" href="map.html">Trail map</a>' : ''].join('');
-  return `<div class="spot"><p class="slabel">${mat.name ? 'Your focus' : esc(today())}</p><h1 class="sfocus">${esc(mat.name || 'What are you working on?')}</h1>
+  return `<div class="spot"><p class="slabel">${mat.name ? 'Your focus' : esc(today())}</p>${focusBar()}
     <label class="sbox"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="sq" type="search" value="${esc(sq)}" placeholder="Find a tab or a page you read" aria-label="Find a tab or a page you read" aria-controls="sres" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
     <div id="sres" class="slist" aria-live="polite"></div>
     <div id="smat" class="slist">${matRows ? `<p class="slabel">On your mat</p>${matRows}` : '<p class="sub">Your focus mat is empty. Put sheets on it from the desk.</p>'}</div></div>
@@ -220,15 +249,15 @@ addEventListener('keydown', (e) => { if (e.key === '/' && spot() && !(e.target a
 function draw() {
   known.clear();
   document.body.classList.toggle('spotlight', spot());
-  if (spot()) { const had = document.activeElement?.id === 'sq'; out.innerHTML = spotlight(); bindSpot(); if (had || !document.activeElement || document.activeElement === document.body) $<HTMLInputElement>('#sq').focus({ preventScroll: true }); return; }
+  if (spot()) { const had = document.activeElement?.id === 'sq'; out.innerHTML = spotlight(); bindSpot(); bindFocus(); if (had || !document.activeElement || document.activeElement === document.body) $<HTMLInputElement>('#sq').focus({ preventScroll: true }); return; }
   const keepFocus = document.activeElement?.closest('[data-fold],[data-i]') ? (document.activeElement as HTMLElement) : null;
   const sel = keepFocus?.dataset.fold ? `[data-fold="${keepFocus.dataset.fold}"]` : keepFocus?.closest<HTMLElement>('[data-i]') ? `[data-i="${keepFocus.closest<HTMLElement>('[data-i]')!.dataset.i}"] .pinl` : '';
   const on = order().filter((k) => !cfg.ntOff.includes(k)), none = '<p class="sub">Every section is turned off. Press Arrange to bring some back.</p>';
   if (paper()) { // two columns: the focus and your reading on the left, pinned pages and the trail on the right
     const left = on.filter((k) => !SIDE.has(k)).map(build).join(''), right = on.filter((k) => SIDE.has(k)).map(build).join('') + side();
     out.innerHTML = `<div class="cols paper-cols"><div class="maincol">${left || (right ? '' : none)}</div>${right ? `<div class="sidecol">${right}</div>` : ''}</div>`;
-  } else out.innerHTML = `<div class="cols"><div class="maincol">${on.map(build).join('') || none}</div>${side()}</div>`;
-  loadBites();
+  } else out.innerHTML = `${focusBar()}<div class="cols"><div class="maincol">${on.map(build).join('') || none}</div>${side()}</div>`;
+  loadBites(); bindFocus();
   if (sel) out.querySelector<HTMLElement>(sel)?.focus();
   const el = document.getElementById('aierr');
   if (el && failed) showError(el, failed, [

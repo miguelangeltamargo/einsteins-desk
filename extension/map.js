@@ -293,6 +293,8 @@ function info() {
         panel.hidden = true;
         return;
     }
+    $('#how').hidden = true;
+    $('#howbtn').setAttribute('aria-expanded', 'false'); // one panel on the right at a time
     const n = sel, c = clusters[n.g];
     const from = edges.filter((e) => e.b === n || e.a === n).map((e) => (e.a === n ? e.b : e.a)).sort((a, b) => b.dwell - a.dwell).slice(0, 6);
     panel.hidden = false;
@@ -446,6 +448,30 @@ $('#zin').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(1.25, 
 $('#zout').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(0.8, r.width / 2, r.height / 2); };
 $('#desk').onclick = () => api.tabs.update({ url: api.runtime.getURL('desk.html') });
 addEventListener('resize', () => fit());
+// "?" in the header: what the dots, colors and lines mean.
+const how = $('#how'), howBtn = $('#howbtn');
+function showHow(open) {
+    how.hidden = !open;
+    howBtn.setAttribute('aria-expanded', String(open));
+    if (open) {
+        panel.hidden = true;
+        $('#howclose').focus();
+    }
+    else {
+        info();
+        howBtn.focus();
+    }
+}
+howBtn.onclick = () => showHow(how.hasAttribute('hidden'));
+$('#howclose').onclick = () => showHow(false);
+addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !how.hidden) {
+        e.stopImmediatePropagation();
+        showHow(false);
+    }
+    else if (e.key === '?' && !e.target.matches('input'))
+        showHow(how.hasAttribute('hidden'));
+}, true);
 // ---------- start ----------
 (async () => {
     const cfg = await getSettings(api);

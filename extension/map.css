@@ -73,6 +73,23 @@ main{position:relative;flex:1}
 #empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;color:var(--muted)}
 #empty h2{margin:0 0 6px;color:var(--ink);font:600 var(--fs-xl) var(--font);letter-spacing:var(--track-h)}
 #empty p{margin:0;max-width:34em}
+/* "How to read this map" ("?" in the header) */
+.btn.hq{width:var(--ctl);padding:0;font-weight:600}
+.btn.hq[aria-expanded=true]{background:var(--fill3)}
+#how{position:absolute;top:16px;right:16px;z-index:5;width:min(360px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--pop);padding:18px}
+#how h2{margin:0 0 10px;font:600 var(--fs-l)/1.3 var(--font);letter-spacing:var(--track-t)}
+#how ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+#how li{display:flex;gap:12px;align-items:flex-start;font-size:var(--fs-s);line-height:1.45;color:var(--ink2)}
+#how li b{color:var(--ink);font-weight:600}
+#how svg{width:40px;height:24px;flex:none}
+#how .k{fill:var(--k,#8fc4a6)}
+#how .c1{fill:var(--c1,#8fc4a6)}#how .c2{fill:var(--c2,#9db8e8)}#how .c3{fill:var(--c3,#e2a98f)}
+#how .e{fill:none;stroke:var(--ink2);stroke-width:1.6}
+#how .e.then{stroke-dasharray:3 4}
+#how .ring{fill:none;stroke:var(--ink);stroke-width:1.5}
+#how p{margin:14px 0 12px;color:var(--muted);font-size:var(--fs-s)}
+#how kbd{font:var(--fs-xs) var(--mono);padding:1px 5px;border-radius:var(--r-xs);box-shadow:inset 0 0 0 1px var(--line2)}
+body.paper #how{--k:#2f8a5f;--c1:#2f8a5f;--c2:#3f6fc4;--c3:#c4673f}
 @media (max-width:700px){#q{width:120px}#legend{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 

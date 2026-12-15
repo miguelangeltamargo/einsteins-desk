@@ -5,6 +5,7 @@ import { getSettings } from './settings.js';
 import { cacheMap } from './trail.js';
 import { api } from './env.js';
 import { setupOmnibox, type DeskOpen } from './omnibox.js';
+import { tuckMode as pickTuck } from './zen.js';
 import type { Settings } from './settings.js';
 
 type Tab = browser.tabs.Tab;
@@ -225,14 +226,10 @@ const deskUrl = () => api.runtime.getURL('desk.html');
 let deskGroups = new Set<number>();
 const groupsReady = api.storage.local.get('deskGroups').then((r) => { for (const id of r.deskGroups || []) deskGroups.add(id); }, () => {});
 const grouped = (t: Tab) => t.groupId != null && t.groupId !== -1 && !deskGroups.has(t.groupId as number);
-// Zen's sidebar draws hidden tabs anyway, so there the off-mat tabs go into a collapsed
-// "Desk" folder instead (a tab group, which Zen shows as a folder).
-let isZen: boolean | null = null;
-async function tuckMode(cfg: Settings): Promise<'hide' | 'folder'> {
-  if (!canHide) return 'folder';
-  if (cfg.tabBarHow === 'hide' || cfg.tabBarHow === 'folder') return cfg.tabBarHow;
-  if (isZen === null) isZen = /zen/i.test((await api.runtime.getBrowserInfo?.().catch(() => null))?.name || '');
-  return isZen && canGroup ? 'folder' : 'hide';
+// How off-mat tabs leave the tab bar: hidden where the browser can (Firefox, Zen), a collapsed
+// "Desk" folder (tab group) where it can't (Chrome) or when picked in settings. See zen.ts.
+async function tuckMode(cfg: Settings): Promise<'hide' | 'folder' | 'none'> {
+  return pickTuck(cfg.tabBarHow, { hide: canHide, group: canGroup });
 }
 const matEligible = (t?: Tab): t is Tab & { id: number } => !!t && !t.pinned && !grouped(t) && t.url !== deskUrl();
 let matQ: Promise<unknown> = Promise.resolve();
@@ -292,8 +289,9 @@ async function markOut(id: number, out = true) {
 }
 
 async function applyHide(mat: number[], tabs: Tab[], cfg: Settings): Promise<void> {
-  if (!canHide && !canGroup) return; // Safari: the mat is a list on the desk only
-  if ((await tuckMode(cfg)) === 'folder') return applyFolder(mat, tabs, cfg);
+  const how = await tuckMode(cfg);
+  if (how === 'none') return; // Safari: the mat is a list on the desk only
+  if (how === 'folder') return applyFolder(mat, tabs, cfg);
   await untuckAll(tabs);
   const { peekHidden = [] } = await api.storage.local.get('peekHidden');
   const ours = new Set<number>((peekHidden as number[]).filter((id) => tabs.some((t) => t.id === id)));
@@ -467,6 +465,8 @@ api.runtime.onMessage.addListener((msg: any, sender: browser.runtime.MessageSend
     });
   }
   if (msg?.type === 'sleep-tab') api.tabs.get(msg.id).then(sleepTab).catch(() => {});
+  // The new tab page's focus bar: gather the sheets for this focus on the desk.
+  if (msg?.type === 'open-desk' && sender.url?.startsWith(api.runtime.getURL(''))) openDesk({ focus: typeof msg.focus === 'string' ? msg.focus.slice(0, 200) : undefined, q: typeof msg.q === 'string' ? msg.q.slice(0, 200) : undefined });
 });
 
 // "Add to Einstein's Desk" on the beta key page (claim.js). Only that page may hand us a key,

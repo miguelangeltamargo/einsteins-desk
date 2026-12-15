@@ -5,16 +5,16 @@ export const DEFAULTS = {
   showFooter: false,    // legend at the bottom (dots, speaker, etc.)
   clickAction: 'open',  // 'open' = click goes to the tab, 'preview' = click shows a big preview first
   matOnlyTabs: true,    // Firefox/Zen: the tab bar shows only the sheets on the focus mat; the rest live on the desk
-  tabBarHow: 'auto',    // how off-mat tabs leave the tab bar: 'auto' (folder in Zen, hidden elsewhere), 'hide', 'folder'
+  tabBarHow: 'auto',    // how off-mat tabs leave the tab bar: 'auto' (hidden where possible, a "Desk" group in Chrome), 'hide', 'folder'
   matSize: 8,           // sheets on the focus mat (3 to 30)
   matFull: true,        // when a sheet leaves the mat, the next most recent tab takes its place
   pinned: 'line',       // pinned / Zen Essential tabs: 'line' = one folded line, 'box' = own section, 'hide' = not shown
   matSide: 'bottom',    // where the focus mat sits: 'bottom' or 'left'
   deskPan: true,        // the desk is a space you can pan in every direction; it grows as it fills
-  showQuote: false,     // the quiet quote on the desk (opt-in)
+  showQuote: true,      // the quiet quote at the bottom of the desk
   messy: false,         // "Messy desk": loose sheets sit at slight angles
   matOpen: true,        // the focus mat starts open, so your working set is the first thing you see
-  earlier: false,       // sheets you haven't touched for a day go into an "Earlier" stack
+  earlier: true,        // sheets you haven't touched for a day go into an "Earlier" stack, so today stands out
   sheetSize: 's',       // sheets on the desk: 's' small (roomy desk), 'm' medium, 'l' large
   deskLook: 'paper',    // desk, grid and trail map: 'paper' = light, like the new tab and website; 'classic' = the desk color
   studio: true,         // a sidebar of stacks on the left; peeks open in a details panel on the right
