@@ -2,7 +2,7 @@
 import { allBites, clearBites, allTexts, recentVisits, clearVisits } from './db.js';
 import { DEFAULTS, getSettings, saveSettings, withDefaults, type Settings } from './settings.js';
 import { showError } from './errui.js';
-import { testConnection, focusStack, AI_DATA, needsDataConsent, SEARCH_DATA, hasDataConsent, hasSearchConsent, type FocusResult, type FocusPick } from './ai.js';
+import { testConnection, focusStack, AI_DATA, needsDataConsent, SEARCH_DATA, SIGNIN_DATA, hasDataConsent, hasSearchConsent, requestCode, verifyCode, signOutServer, type FocusResult, type FocusPick } from './ai.js';
 import { api, esc, $ as q$, type DetailedError } from './env.js';
 type DataPerm = browser._manifest.OptionalDataCollectionPermission;
 
@@ -47,7 +47,9 @@ let drag: Drag | null = null, needSync = false, seed = 7, matIds: number[] = [],
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 let ES: Sheet[] = []; // pinned tabs (Zen Essentials + Pinned): never on the desk itself
 let earlierOut = new Set<number>(); // sheets you pulled out of the Earlier stack stay out
-const folds: Record<string, boolean> = { look: false, ai: false, more: false }; // which settings sections are open
+const folds: Record<string, boolean> = { look: false, ai: false, more: false, aikey: false }; // which settings sections are open
+// Email sign-in to the model server, between "Email me a code" and typing the code.
+const signin = { sent: false, msg: '', bad: false, busy: false };
 let pinOpen = false, deskOff = 0, panShift = 0, centered = false; // pan mode: left room before the desk's 0 point
 let essSites: string[] = []; // sites you marked as Essentials (the tabs API can't tell them from Pinned)
 const isEss = (s: Sheet) => essSites.includes(s.d);
@@ -524,9 +526,12 @@ async function renderSettings() {
   const grad = (a: string, b: string, label: string) => `<div class="gradrow"><span class="swatch" style="background:linear-gradient(135deg,${esc(cfgAny()[a])},${esc(cfgAny()[b])})"></span><span>${label}</span><input type="color" data-k="${a}" value="${esc(cfgAny()[a])}" aria-label="${label}, first color"><input type="color" data-k="${b}" value="${esc(cfgAny()[b])}" aria-label="${label}, second color"><button class="btn sm" data-reset="${a},${b}">Reset</button></div>`;
   const field = (k: string, label: string, hint: string, attrs = '') => `<label class="field"><span>${label}</span><input type="text" data-k="${k}" value="${esc(cfgAny()[k])}" spellcheck="false" autocomplete="off" ${attrs}><small>${hint}</small></label>`;
   const aiFields = cfg.aiOn ? `
-    ${field('aiEndpoint', 'Model server', 'The address of your Ollama server, for example ai.example.com or localhost:11434.')}
-    ${field('aiKeyId', 'Access key ID', 'Only for a server behind Cloudflare Access. Leave empty for localhost.')}
+    ${field('aiEndpoint', 'Model server', 'The address of your Ollama server, for example localhost:11434. For the Einstein\'s Desk AI beta: ai.cloudstructured.com.')}
+    ${signinHtml()}
+    <details class="fold" data-fold="aikey" ${folds.aikey || (!cfg.aiToken && cfg.aiKeyId) ? 'open' : ''}><summary>Advanced: access key</summary>
+    ${field('aiKeyId', 'Access key ID', 'Only for a server behind Cloudflare Access. Leave empty when you sign in with your email, or for localhost.')}
     <label class="field"><span>Access key secret</span><input type="password" data-k="aiKeySecret" value="${esc(cfg.aiKeySecret)}" spellcheck="false" autocomplete="off"><small>Stored only in this browser.</small></label>
+    </details>
     <button class="btn" id="aitest">Test connection</button>
     <p class="stat" id="airesult" role="status"></p>
     <h4>Find new pages</h4>
@@ -608,6 +613,7 @@ async function renderSettings() {
   $('#setclose').onclick = toggleSettings;
   box.querySelectorAll<HTMLElement>('.fold').forEach((d) => (d.ontoggle = () => (folds[d.dataset.fold!] = (d as HTMLDetailsElement).open)));
   renderKeys();
+  wireSignin();
   if ($('#aitest')) $('#aitest').onclick = async () => {
     const out = $('#airesult');
     out.textContent = 'Testing…';
@@ -650,6 +656,12 @@ async function renderSettings() {
       (e.target as HTMLElement).setAttribute('aria-invalid', String(!ok)); h.textContent = ok ? 'Pick 3 to 30.' : `${(e.target as HTMLInputElement).value || 'That'} won't fit. Pick 3 to 30.`; h.classList.toggle('err', !ok);
       if (!ok) return;
     }
+    // A sign-in belongs to one server: changing the address signs you out of the old one.
+    if (k === 'aiEndpoint' && cfg.aiToken && (e.target as HTMLInputElement).value.trim() !== cfg.aiEndpoint) {
+      signOutServer(cfg.aiEndpoint, cfg.aiToken);
+      cfg.aiToken = ''; Object.assign(signin, { sent: false, msg: '', bad: false });
+      setTimeout(renderSettings);
+    }
     cfgAny()[k] = (e.target as HTMLInputElement).type === 'checkbox' ? (e.target as HTMLInputElement).checked : (e.target as HTMLInputElement).type === 'number' ? +(e.target as HTMLInputElement).value : (e.target as HTMLInputElement).value.trim();
     saveSettings(api, cfg); applyLook(); render();
     if (k === 'earlier') sync(false);
@@ -657,6 +669,65 @@ async function renderSettings() {
     if (k === 'aiOn') renderSettings(); // un-grey the AI-only switches
   };
 }
+// ---------- email sign-in (Settings → AI) ----------
+// The beta model server lets you in with your email: it sends a 6-digit code, the code buys a
+// session token, and ai.js sends that token on every call. Your own server needs none of this.
+function signinHtml(): string {
+  const note = signin.msg ? `<p class="stat${signin.bad ? ' errmsg' : ''}" id="signmsg" role="status">${esc(signin.msg)}</p>` : '<p class="stat" id="signmsg" role="status"></p>';
+  if (cfg.aiToken) return `<div class="signin"><p class="stat">Signed in as <b>${esc(cfg.aiEmail)}</b>.</p>
+    <button class="btn sm" id="signout">Sign out</button>${note}</div>`;
+  return `<div class="signin"><label class="field"><span>Email</span><input type="email" id="signemail" value="${esc(cfg.aiEmail)}" autocomplete="email" spellcheck="false" maxlength="120">
+    <small>For the Einstein's Desk AI beta: sign in with the email you were approved with. Not needed for your own server.</small></label>
+    ${signin.sent ? `<label class="field"><span>Code from the email</span><input type="text" id="signcode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="[0-9 ]*" placeholder="123456"></label>
+    <button class="btn" id="signin" ${signin.busy ? 'disabled' : ''}>Sign in</button> <button class="btn sm" id="signsend" ${signin.busy ? 'disabled' : ''}>Send a new code</button>`
+    : `<button class="btn" id="signsend" ${signin.busy ? 'disabled' : ''}>Email me a code</button>`}${note}</div>`;
+}
+
+function wireSignin() {
+  const say = (msg: string, bad = false) => { Object.assign(signin, { msg, bad }); const p = $('#signmsg'); if (p) { p.textContent = msg; p.classList.toggle('errmsg', bad); } };
+  const busy = (on: boolean) => { signin.busy = on; document.querySelectorAll<HTMLButtonElement>('#signsend,#signin').forEach((b) => (b.disabled = on)); };
+  const send = $('#signsend');
+  if (send) send.onclick = () => {
+    const email = ($('#signemail') as HTMLInputElement).value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { say('Enter your email address, with an @ in it.', true); $('#signemail').focus(); return; }
+    // Firefox: OK to send your email and the code to the model server? Has to come straight from this click.
+    const ok = needsDataConsent ? api.permissions.request({ data_collection: SIGNIN_DATA }).catch(() => false) : Promise.resolve(true);
+    busy(true); say('Sending…');
+    ok.then(async (yes) => {
+      if (!yes) { busy(false); say('Firefox needs your OK to send your email to the model server. Press the button again and allow it.', true); return; }
+      cfg.aiEmail = email; await saveSettings(api, cfg);
+      const msg = await requestCode(cfg.aiEndpoint, email);
+      Object.assign(signin, { sent: true, busy: false, msg, bad: false });
+      renderSettings().then(() => $('#signcode')?.focus());
+    }).catch((e) => { busy(false); say(e.message, true); });
+  };
+  const go = $('#signin');
+  if (go) {
+    const code = $('#signcode') as HTMLInputElement;
+    code.onkeydown = (e) => { if (e.key === 'Enter') go.click(); };
+    go.onclick = async () => {
+      const c = code.value.replace(/\D/g, '');
+      if (c.length !== 6) { say('Type the 6 digits from the email.', true); code.focus(); return; }
+      busy(true); say('Signing in…');
+      try {
+        const r = await verifyCode(cfg.aiEndpoint, cfg.aiEmail, c);
+        Object.assign(cfg, { aiToken: r.token, aiEmail: r.email });
+        await saveSettings(api, cfg);
+        Object.assign(signin, { sent: false, busy: false, msg: 'Signed in. Press Test connection to check.', bad: false });
+        renderSettings();
+      } catch (e: any) { busy(false); say(e.message, true); code.select(); }
+    };
+  }
+  const out = $('#signout');
+  if (out) out.onclick = async () => {
+    const token = cfg.aiToken;
+    cfg.aiToken = ''; await saveSettings(api, cfg);
+    Object.assign(signin, { sent: false, msg: 'Signed out.', bad: false });
+    renderSettings();
+    signOutServer(cfg.aiEndpoint, token);
+  };
+}
+
 // ---------- your own shortcuts ----------
 // Firefox lets extensions change their shortcuts (commands.update). Chrome doesn't: link to its page.
 const SHORT: Record<string, string> = { 'open-desk': 'Open the desk', focus: 'Set your focus', 'sleep-mat': 'Sleep the focus mat', 'sleep-tab': 'Sleep this tab and jump to the next' };

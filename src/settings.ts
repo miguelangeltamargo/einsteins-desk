@@ -35,6 +35,8 @@ export const DEFAULTS = {
   aiEndpoint: 'http://localhost:11434',  // Ollama server; localhost = SSH tunnel to the model PC while testing
   aiKeyId: '',          // Cloudflare Access service token for a server behind Access (e.g. https://ai.example.com);
   aiKeySecret: '',      // both empty = send no key (localhost / SSH tunnel). Stored only in this browser.
+  aiEmail: '',          // email sign-in (the beta server): the address you signed in with
+  aiToken: '',          // its session token; sent instead of the access key. Stored only in this browser.
   aiChatModel: 'qwen3.5:4b',
   aiEmbedModel: 'qwen3-embedding:0.6b',
   aiSearch: false,      // find new pages on the web for your focus (queries go to the search server below)

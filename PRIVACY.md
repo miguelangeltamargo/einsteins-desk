@@ -1,6 +1,6 @@
 # Einstein's Desk: privacy policy
 
-_Last updated: December 11, 2026_
+_Last updated: December 15, 2026_
 
 **Einstein's Desk keeps everything on your computer. It sends nothing to us or anyone else, unless you turn on one of the optional features below that need the network.**
 
@@ -35,9 +35,9 @@ Typing **d** and a space in the address bar suggests your open tabs, desk stacks
 ## AI features (opt-in, in testing)
 AI features are off by default. With them off, the extension makes no network requests. If you turn them on in Settings, the extension talks only to the model server address you enter there. That is either:
 - **a server you run yourself** (for example Ollama on your own computer), so nothing reaches us, or
-- **the Einstein's Desk beta server** at `ai.cloudstructured.com`, if you joined the beta and added a beta key (see below).
+- **the Einstein's Desk beta server** at `ai.cloudstructured.com`, if you joined the beta and signed in with your email (see below).
 
-It never talks to any AI company. The "Test connection" button sends only fixed test text. If your server sits behind Cloudflare Access, you can enter an access key (key ID and secret) in Settings. The key is stored only in your browser and sent only to that server address.
+It never talks to any AI company. The "Test connection" button sends only fixed test text. If your server sits behind Cloudflare Access, you can enter an access key (key ID and secret) in Settings under Advanced. The key is stored only in your browser and sent only to that server address.
 
 While AI is on, the extension also keeps a short text snippet of each open page (its description, headings and first lines, under 1 KB) in your browser's local storage, so the model can tell what each tab is about. When you use the focus prompt, it sends your focus text and the titles, sites and snippets of your open tabs to your model server. Turning AI off deletes the saved snippets.
 
@@ -48,11 +48,12 @@ While AI is on, the extension sends the titles, addresses and snippets of your t
 In Firefox and Zen, the browser asks you to allow sending page content and browsing activity before AI can be turned on, and you can take that back at any time in the add-on's permissions.
 
 ### Einstein's Desk beta server
-If you use a beta key, the server address is `ai.cloudstructured.com`, run by the developer of Einstein's Desk on a computer they own. Everything the AI paragraphs above say goes "to your model server" then goes to this server: your focus text, and the titles, addresses and short snippets of your open tabs and trail. If web search is on, the search queries go there too.
+If you joined the beta, the server address is `ai.cloudstructured.com`, run by the developer of Einstein's Desk on a computer they own. Everything the AI paragraphs above say goes "to your model server" then goes to this server: your focus text, and the titles, addresses and short snippets of your open tabs and trail. If web search is on, the search queries go there too.
 - **What it's for:** only to answer your requests (turning text into embeddings, choosing and naming stacks, writing search queries). It isn't used to train models, sold or shared.
-- **Who can reach it:** only people with a beta key. Traffic is encrypted (HTTPS) and passes through Cloudflare, which checks the key before anything reaches the server.
-- **How long it's kept:** Your text is processed in memory and not saved. The AI server keeps no log of what you send, and the tunnel logs only connection events, never addresses or page text. Cloudflare records each beta key check (time, key and IP address). Search queries may appear in the search server's error log when a search engine fails.
-- **Your key:** stored only in your browser. You can remove it in Settings, and the developer can turn it off at any time. To have your beta signup details deleted, write to the address below.
+- **Signing in:** you type your email in Settings and the server emails you a 6-digit code (sent through our email provider, Resend). Your email and the code go to the server only when you press "Email me a code" and "Sign in". In Firefox and Zen, the browser asks you to allow this first. The server keeps a sign-in record for each browser you sign in on (your beta account, the kind of browser such as "Firefox on macOS", and when it was last used), and only a scrambled form (hash) of codes and sign-in tokens.
+- **Who can reach it:** only people approved for the beta who signed in. Traffic is encrypted (HTTPS) and passes through Cloudflare, and the server checks your sign-in before anything reaches the model.
+- **How long it's kept:** Your text is processed in memory and not saved. The AI server keeps no log of what you send, and the tunnel logs only connection events, never addresses or page text. Cloudflare's logs record each request's time, IP address and which beta account sent it. Search queries may appear in the search server's error log when a search engine fails.
+- **Your sign-in:** stored only in your browser. Sign out in Settings to end it on the server too; sign-ins end by themselves after 90 days without use, and the developer can turn your access off at any time. To have your beta signup details deleted, write to the address below.
 
 **Browsing history** is never read unless you turn on "Also suggest from my browsing history" in Settings. Only then does the extension ask the browser for history access, and turning the switch off gives that access back.
 
