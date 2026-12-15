@@ -9,6 +9,8 @@ the extension, not for developers. The release workflow turns Unreleased into th
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-15
+
 ### Added
 - **Set your focus from a new tab.** Type what you're working on right on the new tab page (both layouts) and your matching tabs gather into one stack on your mat. From any page: type **d focus** and your focus in the address bar.
 - **Focus works without AI.** With AI off it matches your words to tab titles and sites; with AI on, plainly matching tabs the model skipped show up under "Maybe related".
