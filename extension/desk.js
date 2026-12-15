@@ -65,8 +65,16 @@ function applyLook() {
     r.setProperty('--ds', String(ds()));
     r.setProperty('--desk', hex(cfg.deskC1, DEFAULTS.deskC1));
     r.setProperty('--desk2', hex(cfg.deskC2, DEFAULTS.deskC2));
-    r.setProperty('--mat1', hex(cfg.matC1, DEFAULTS.matC1));
-    r.setProperty('--mat2', hex(cfg.matC2, DEFAULTS.matC2));
+    const m1 = hex(cfg.matC1, DEFAULTS.matC1), m2 = hex(cfg.matC2, DEFAULTS.matC2);
+    r.setProperty('--mat1', m1);
+    r.setProperty('--mat2', m2);
+    // A light mat color (like paper on the green desk) needs dark text on the mat.
+    document.body.classList.toggle('mat-light', (luma(m1) + luma(m2)) / 2 > 0.55);
+}
+// Relative brightness of a #rrggbb color, 0 (black) to 1 (white).
+function luma(c) {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 // ---------- data ----------
 async function sync(initial = false) {
