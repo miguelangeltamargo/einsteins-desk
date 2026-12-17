@@ -122,7 +122,8 @@ kbd{font:500 11.5px/1 var(--font);border:1px solid var(--line2);border-radius:va
 .ghead{display:flex;align-items:baseline;gap:10px;margin:0 10px 4px 0}
 .ghead h2{font:600 var(--fs-l) var(--font);letter-spacing:var(--track-t);color:var(--ink);margin:0;white-space:nowrap}
 .gname{font:600 var(--fs-l) var(--font);letter-spacing:var(--track-t);color:var(--ink);background:none;border:1px solid transparent;border-radius:var(--r-s);padding:1px 6px;margin-left:-7px;field-sizing:content;min-width:5ch;max-width:320px}
-.gname:hover,.gname:focus{border-color:var(--line3);outline:none}
+.gname:hover{border-color:var(--line3)}
+.gname:focus{border-color:var(--line3);outline:2px solid var(--ring);outline-offset:1px}
 .ghead small{color:var(--muted);font-size:var(--fs-s);white-space:nowrap}
 .gbody{max-height:min(68vh,620px);overflow-y:auto;overflow-x:hidden;padding:14px 14px 0 0}
 .gbody.snap{transition:width .2s cubic-bezier(.2,.8,.2,1)}

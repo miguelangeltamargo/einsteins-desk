@@ -49,7 +49,7 @@
 /* "Paper": the light look of the website. The new tab page, the desk and the trail map all use
    it by default (body.paper); the dark desk-color look stays as an option. */
 body.paper{
-  --ink:#161a18; --ink2:#454b48; --muted:#737a76; --on-light:#fff;
+  --ink:#161a18; --ink2:#454b48; --muted:#5f6662; --on-light:#fff;
   --line:#e3e6e3; --line2:#d6dad6; --line3:#c4c9c5;
   --fill:#f4f5f3; --fill2:#eceeec; --fill3:#e3e6e3;
   --panel:#fff; --field:#fff; --ring:var(--felt); --err:#b42318;

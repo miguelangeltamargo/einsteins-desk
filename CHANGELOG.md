@@ -9,6 +9,12 @@ the extension, not for developers. The release workflow turns Unreleased into th
 
 ## [Unreleased]
 
+### Changed
+- **Clearing or turning off your trail asks first.** It says how many pages will be deleted, since that can't be undone.
+- **Backspace no longer closes a sheet.** Use Delete, so a stray Backspace can't close a tab.
+- **Faster keyboard use.** Tab moves from sheet to sheet instead of through every button on each sheet. New keys: Z puts a sheet to sleep, U mutes it. The tips list every key.
+- Screen readers hear each sheet's name on its focus mat button, and grey text is darker and easier to read in the Paper look.
+
 ## [1.2.0] - 2026-12-15
 
 ### Changed

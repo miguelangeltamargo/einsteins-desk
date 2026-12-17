@@ -299,10 +299,10 @@ const face = (s) => s.img
 const essBtn = (s) => `<button class="act es ${isEss(s) ? 'on' : ''}" data-act="ess" data-id="${s.id}" aria-label="${isEss(s) ? 'Unmark' : 'Mark'} ${esc(s.t)} as Essential" data-tip="${isEss(s) ? 'Unmark as Essential' : 'Mark as Essential'}">${isEss(s) ? IC.starOn : IC.star}</button>`;
 const onMat = (s) => matIds.includes(s.id);
 const hit = (s) => !q || `${s.t} ${s.d} ${s.url}`.toLowerCase().includes(q);
-const matBtn = (s) => s.pinned || s.grouped ? (s.pinned ? essBtn(s) : '') : `<button class="act mt ${onMat(s) ? 'on' : ''}" data-act="mat" data-id="${s.id}" aria-label="${onMat(s) ? 'Take off' : 'Put on'} the focus mat" data-tip="${onMat(s) ? 'Take off the focus mat' : 'Put on the focus mat'} (M)">${onMat(s) ? IC.onmat : IC.mat}</button>`;
-const stackBtn = (s) => s.pinned || s.grouped ? '' : `<button class="act sk" data-act="stackto" data-id="${s.id}" aria-label="Move ${esc(s.t)} to a stack" aria-haspopup="menu" data-tip="Move to stack (S)">${IC.stack}</button>`;
-const acts = (s) => `<div class="acts">${matBtn(s)}${stackBtn(s)}<button class="act pk" data-act="peek" data-id="${s.id}" aria-label="Peek at ${esc(s.t)}" data-tip="Peek (Space)">${IC.peek}</button>${s.audio || s.muted ? `<button class="act snd ${s.muted ? 'off' : ''}" data-act="mute" data-id="${s.id}" aria-label="${s.muted ? 'Unmute' : 'Mute'} ${esc(s.t)}" data-tip="${s.muted ? 'Unmute' : 'Mute'}">${s.muted ? IC.muted : IC.snd}</button>` : ''}${canSleep && s.live && !s.active ? `<button class="act zz" data-act="sleep" data-id="${s.id}" aria-label="Put ${esc(s.t)} to sleep" data-tip="Sleep (frees its memory)">${IC.zz}</button>` : ''}<button class="act x" data-act="close" data-id="${s.id}" aria-label="Close ${esc(s.t)}" data-tip="Close tab (Delete)">${IC.x}</button></div>`;
-const sheet = (s, extra = '') => `<div class="sheet ${isFresh(s) ? 'fresh' : ''} ${s.active ? 'active' : ''} ${hit(s) ? '' : 'miss'}" data-id="${s.id}" ${/tabindex/.test(extra) ? '' : `tabindex="0" role="button" aria-label="${esc(s.t)}, ${esc(s.d)}. Enter to go to it"`} ${extra}><div class="pg">${face(s)}</div><div class="cap">${s.live ? '<i class="dot" title="Loaded"></i><span class="vh">Loaded. </span>' : ''}${esc(s.t)} <small>· ${esc(s.d)} · ${ago(s)}</small></div>${acts(s)}</div>`;
+const matBtn = (s) => s.pinned || s.grouped ? (s.pinned ? essBtn(s) : '') : `<button class="act mt ${onMat(s) ? 'on' : ''}" data-act="mat" data-id="${s.id}" tabindex="-1" aria-label="${onMat(s) ? `Take ${esc(s.t)} off` : `Put ${esc(s.t)} on`} the focus mat (M)" data-tip="${onMat(s) ? 'Take off the focus mat' : 'Put on the focus mat'} (M)">${onMat(s) ? IC.onmat : IC.mat}</button>`;
+const stackBtn = (s) => s.pinned || s.grouped ? '' : `<button class="act sk" data-act="stackto" data-id="${s.id}" tabindex="-1" aria-label="Move ${esc(s.t)} to a stack (S)" aria-haspopup="menu" data-tip="Move to stack (S)">${IC.stack}</button>`;
+const acts = (s) => `<div class="acts">${matBtn(s)}${stackBtn(s)}<button class="act pk" data-act="peek" data-id="${s.id}" tabindex="-1" aria-label="Peek at ${esc(s.t)} (P)" data-tip="Peek (Space)">${IC.peek}</button>${s.audio || s.muted ? `<button class="act snd ${s.muted ? 'off' : ''}" data-act="mute" data-id="${s.id}" tabindex="-1" aria-label="${s.muted ? 'Unmute' : 'Mute'} ${esc(s.t)} (U)" data-tip="${s.muted ? 'Unmute' : 'Mute'} (U)">${s.muted ? IC.muted : IC.snd}</button>` : ''}${canSleep && s.live && !s.active ? `<button class="act zz" data-act="sleep" data-id="${s.id}" tabindex="-1" aria-label="Put ${esc(s.t)} to sleep (Z)" data-tip="Sleep, frees its memory (Z)">${IC.zz}</button>` : ''}<button class="act x" data-act="close" data-id="${s.id}" tabindex="-1" aria-label="Close ${esc(s.t)} (Delete)" data-tip="Close tab (Delete)">${IC.x}</button></div>`;
+const sheet = (s, extra = '') => `<div class="sheet ${isFresh(s) ? 'fresh' : ''} ${s.active ? 'active' : ''} ${hit(s) ? '' : 'miss'}" data-id="${s.id}" ${/tabindex/.test(extra) ? '' : `tabindex="0" role="group" aria-roledescription="sheet" aria-label="${esc(s.t)}, ${esc(s.d)}. Enter to go to it"`} ${extra}><div class="pg">${face(s)}</div><div class="cap">${s.live ? '<i class="dot" title="Loaded"></i><span class="vh">Loaded. </span>' : ''}${esc(s.t)} <small>· ${esc(s.d)} · ${ago(s)}</small></div>${acts(s)}</div>`;
 const byRecent = () => [...S].sort((a, b) => b.at - a.at);
 // ---------- render ----------
 function render() {
@@ -342,11 +342,11 @@ function render() {
     }
 }
 function renderDesk() {
-    tools.innerHTML = `<button class="btn" id="spread">Spread out</button><button class="btn" id="bysite">Group by site</button><span class="zoom" role="group" aria-label="Zoom"><button class="btn sm" id="zout" data-tip="Zoom out (−)" aria-label="Zoom out">−</button><button class="btn sm" id="zreset" data-tip="Back to 100% (0)" aria-label="Zoom ${Math.round(zoom * 100)}%, press to reset">${Math.round(zoom * 100)}%</button><button class="btn sm" id="zin" data-tip="Zoom in (+)" aria-label="Zoom in">+</button></span><span class="help">Pinch or <kbd>Ctrl</kbd>+scroll to zoom · Drop a sheet on another to stack · <kbd>${MOD}</kbd>+scroll a stack to flip · drag a stack to move it, <kbd>${MOD}</kbd>+drag (or <kbd>O</kbd>) takes its top sheet off · keys: arrows, <kbd>Enter</kbd>, <kbd>M</kbd> mat, <kbd>Space</kbd> peek</span>`;
+    tools.innerHTML = `<button class="btn" id="spread">Spread out</button><button class="btn" id="bysite">Group by site</button><span class="zoom" role="group" aria-label="Zoom"><button class="btn sm" id="zout" data-tip="Zoom out (−)" aria-label="Zoom out">−</button><button class="btn sm" id="zreset" data-tip="Back to 100% (0)" aria-label="Zoom ${Math.round(zoom * 100)}%, press to reset">${Math.round(zoom * 100)}%</button><button class="btn sm" id="zin" data-tip="Zoom in (+)" aria-label="Zoom in">+</button></span><span class="help">Pinch or <kbd>Ctrl</kbd>+scroll to zoom · Drop a sheet on another to stack · <kbd>${MOD}</kbd>+scroll a stack to flip · drag a stack to move it, <kbd>${MOD}</kbd>+drag (or <kbd>O</kbd>) takes its top sheet off · keys: arrows, <kbd>Enter</kbd> open, <kbd>M</kbd> mat, <kbd>Space</kbd> peek, <kbd>S</kbd> stack, <kbd>Z</kbd> sleep, <kbd>U</kbd> mute, <kbd>Delete</kbd> close, <kbd>/</kbd> search</span>`;
     const piles = Object.entries(stacks).map(([k, st]) => {
         const items = st.order.map(byId), shown = items.slice(0, 4).reverse(), n = shown.length;
         const found = q ? items.filter(hit).length : 0;
-        return `<div class="pile ${q && !found ? 'miss' : ''} ${k === matStack ? 'onmat' : ''}" data-pile="${esc(k)}" tabindex="0" role="button" aria-label="Stack ${esc(st.name)}, ${items.length} sheets. Enter to fan it out" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `tabindex="-1" ${i === n - 1 ? 'data-top' : ''} style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${cfg.messy ? (i - n + 1) * 2.5 : 0}deg)"`)).join('')}<div class="labrow"><span class="lab" data-lab="${esc(k)}" title="Click to rename">${esc(st.name)} <small>· ${found ? found + ' found of ' : ''}${items.length}${k === matStack ? ' · on your mat' : ''}</small></span><button class="pmat pout" data-pullout="${esc(k)}" data-tip="Take the top sheet off (O)" aria-label="Take the top sheet off ${esc(st.name)}">${IC.pullout}</button><button class="pmat ${k === matStack ? 'on' : ''}" data-takemat="${esc(k)}" data-tip="${k === matStack ? 'Let go of the focus mat' : 'Give this stack the whole focus mat'} (M)" aria-label="${k === matStack ? 'Let go of the focus mat' : `Give ${esc(st.name)} the whole focus mat`}">${(k === matStack) ? IC.onmat : IC.mat}</button></div></div>`;
+        return `<div class="pile ${q && !found ? 'miss' : ''} ${k === matStack ? 'onmat' : ''}" data-pile="${esc(k)}" tabindex="0" role="group" aria-roledescription="stack" aria-label="Stack ${esc(st.name)}, ${items.length} sheets. Enter to fan it out" style="left:${st.x}px;top:${st.y}px">${shown.map((s, i) => sheet(s, `tabindex="-1" ${i === n - 1 ? 'data-top' : ''} style="transform:translate(${(n - 1 - i) * -5}px,${(n - 1 - i) * -5}px) rotate(${cfg.messy ? (i - n + 1) * 2.5 : 0}deg)"`)).join('')}<div class="labrow"><span class="lab" data-lab="${esc(k)}" title="Click to rename">${esc(st.name)} <small>· ${found ? found + ' found of ' : ''}${items.length}${k === matStack ? ' · on your mat' : ''}</small></span><button class="pmat pout" data-pullout="${esc(k)}" data-tip="Take the top sheet off (O)" aria-label="Take the top sheet off ${esc(st.name)}">${IC.pullout}</button><button class="pmat ${k === matStack ? 'on' : ''}" data-takemat="${esc(k)}" data-tip="${k === matStack ? 'Let go of the focus mat' : 'Give this stack the whole focus mat'} (M)" aria-label="${k === matStack ? 'Let go of the focus mat' : `Give ${esc(st.name)} the whole focus mat`}">${(k === matStack) ? IC.onmat : IC.mat}</button></div></div>`;
     }).join('');
     const loose = S.filter((s) => !s.st).map((s) => sheet(s, `style="left:${s.x}px;top:${s.y}px;transform:rotate(${cfg.messy ? s.r : 0}deg)"`)).join('');
     const maxY = Math.max(0, ...S.filter((s) => !s.st).map((s) => s.y), ...Object.values(stacks).map((s) => s.y ?? 0));
@@ -820,7 +820,15 @@ async function renderSettings() {
                 showError(out, e, [{ label: 'Try again', run: () => $('#aitest').click() }]);
             }
         };
-    $('#cleartrail').onclick = async () => { await clearVisits(); await api.storage.local.remove('mapCache'); toast('Cleared your trail.'); renderSettings(); };
+    $('#cleartrail').onclick = async () => {
+        // Deleting the trail can't be undone, so say how much goes before it goes.
+        if (trailN && !confirm(`Delete ${trailN.toLocaleString()} pages from your trail? This can't be undone.`))
+            return;
+        await clearVisits();
+        await api.storage.local.remove('mapCache');
+        toast('Cleared your trail.');
+        renderSettings();
+    };
     $('#clearpics').onclick = async () => { await clearBites(); toast('Cleared saved pictures. They come back as you visit tabs.'); sync(false); renderSettings(); };
     box.querySelectorAll('[data-reset]').forEach((b) => (b.onclick = () => { b.dataset.reset.split(',').forEach((k) => (cfgAny()[k] = DEFAULTS[k])); saveSettings(api, cfg); applyLook(); renderSettings(); }));
     // Live preview while picking. Update the swatch in place: rebuilding the panel would swap out
@@ -855,6 +863,10 @@ async function renderSettings() {
             (want ? api.permissions.request({ data_collection: AI_DATA }) : api.permissions.remove({ data_collection: AI_DATA }).then(() => false))
                 .catch(() => false)
                 .then((ok) => { cfg.aiOn = want && ok; saveSettings(api, cfg); render(); renderSettings(); });
+            return;
+        }
+        if (k === 'trail' && !e.target.checked && trailN && !confirm(`Turning off the trail deletes its ${trailN.toLocaleString()} pages. This can't be undone. Turn it off?`)) {
+            e.target.checked = true;
             return;
         }
         if (k === 'matSize') { // say what's wrong instead of quietly changing the number
@@ -1420,6 +1432,16 @@ document.addEventListener('keydown', (e) => {
         press('stackto');
         return;
     }
+    if (k === 'z' && !pile) {
+        e.preventDefault();
+        press('sleep');
+        return;
+    }
+    if (k === 'u' && !pile) {
+        e.preventDefault();
+        press('mute');
+        return;
+    }
     if (k === 'o' && pile) {
         e.preventDefault();
         pullTop(pile);
@@ -1430,7 +1452,7 @@ document.addEventListener('keydown', (e) => {
         press('peek');
         return;
     }
-    if ((e.key === 'Delete' || e.key === 'Backspace') && !pile) {
+    if (e.key === 'Delete' && !pile) {
         e.preventDefault();
         const n = nearest(el, 'ArrowRight') || nearest(el, 'ArrowLeft');
         press('close');
